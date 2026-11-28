@@ -1,6 +1,7 @@
 "use client";
 
 import AlertRulesPanel from "./AlertRulesPanel";
+import IncidentActions from "./IncidentActions";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, Search, X } from "lucide-react";
@@ -1387,6 +1388,15 @@ export function CustomerThreatsIncidentsSection() {
                     <ProposalCard key={p.id} proposal={p} onDecided={afterDecision} />
                   ))}
                 </div>
+
+                <IncidentActions
+                  incident={selectedCase}
+                  onChanged={(message) => {
+                    setBanner(message);
+                    cases.reload();
+                    report.reload();
+                  }}
+                />
 
                 <div className="space-y-1.5 text-xs">
                   <div className="font-bold text-white">Latest activity</div>
