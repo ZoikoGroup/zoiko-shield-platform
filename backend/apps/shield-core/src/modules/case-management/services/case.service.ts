@@ -605,6 +605,13 @@ export class CaseService {
     if (params.toState === 'CLOSED') extra.closed_at = new Date();
     if (params.disposition) extra.disposition = params.disposition;
 
+    // Closing the incident settles the alerts that were escalated into it; otherwise they
+    // sit in ESCALATED_TO_CASE for ever and the alert queue keeps counting them as open.
+    const alertsToClose =
+      params.toState === 'CLOSED'
+        ? await this.alertsToCloseWith(params.tenantId, params.caseId)
+        : [];
+
     const [, transition] = await this.prisma.$transaction([
       this.prisma.case.update({
         where: { id: params.caseId },
@@ -632,7 +639,37 @@ export class CaseService {
           },
         }),
       }),
+      ...alertsToClose.flatMap((alertId) => [
+        this.prisma.alert.update({
+          where: { id: alertId },
+          data: { status: 'CLOSED', resolved_at: new Date() },
+        }),
+        this.prisma.outboxEvent.create({
+          data: this.outbox.build({
+            tenantId: params.tenantId,
+            topic: ALERT_TOPICS.ALERT_TRIAGED,
+            eventType: 'alert.closed',
+            payload: {
+              alertId,
+              fromStatus: 'ESCALATED_TO_CASE',
+              toStatus: 'CLOSED',
+              caseId: params.caseId,
+            },
+          }),
+        }),
+      ]),
     ]);
+
+    if (alertsToClose.length > 0) {
+      await this.timeline.append({
+        tenantId: params.tenantId,
+        caseId: params.caseId,
+        entryType: 'STATUS_CHANGED',
+        actorId: params.actorId,
+        title: `Closed ${alertsToClose.length} linked alert${alertsToClose.length === 1 ? '' : 's'}`,
+        summary: `Alerts closed with the incident: ${alertsToClose.join(', ')}`,
+      });
+    }
 
     await this.timeline.append({
       tenantId: params.tenantId,
@@ -663,6 +700,41 @@ export class CaseService {
     });
 
     return transition;
+  }
+
+  /**
+   * The alerts that should close along with this case: linked to it, still sitting in
+   * ESCALATED_TO_CASE, and not also relied on by another case that is still open.
+   */
+  private async alertsToCloseWith(
+    tenantId: string,
+    caseId: string,
+  ): Promise<string[]> {
+    const links = await this.prisma.caseAlert.findMany({
+      where: { tenant_id: tenantId, case_id: caseId },
+      select: { alert_id: true },
+    });
+    if (links.length === 0) return [];
+    const escalated = await this.prisma.alert.findMany({
+      where: {
+        tenant_id: tenantId,
+        id: { in: links.map((l) => l.alert_id) },
+        status: 'ESCALATED_TO_CASE',
+      },
+      select: { id: true },
+    });
+    if (escalated.length === 0) return [];
+    const stillNeeded = await this.prisma.caseAlert.findMany({
+      where: {
+        tenant_id: tenantId,
+        alert_id: { in: escalated.map((a) => a.id) },
+        case_id: { not: caseId },
+        case: { status: { not: 'CLOSED' } },
+      },
+      select: { alert_id: true },
+    });
+    const keep = new Set(stillNeeded.map((l) => l.alert_id));
+    return escalated.map((a) => a.id).filter((id) => !keep.has(id));
   }
 
   /**

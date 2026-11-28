@@ -53,7 +53,10 @@ describe('CaseService', () => {
             ? opsOrCallback(prismaMock)
             : Promise.all(opsOrCallback),
         ),
-      alert: { update: jest.fn().mockResolvedValue({}) },
+      alert: {
+        update: jest.fn().mockResolvedValue({}),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       case: {
         create: jest
           .fn()
@@ -65,6 +68,7 @@ describe('CaseService', () => {
       caseAlert: {
         create: jest.fn().mockResolvedValue({}),
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       caseEvidence: { create: jest.fn().mockResolvedValue({}) },
       caseTransition: {
@@ -550,6 +554,133 @@ describe('CaseService', () => {
 
     expect(transition.id).toBe('transition-1');
     expect(qualityReviewMock.request).not.toHaveBeenCalled();
+  });
+
+  describe('closing a case settles its alerts', () => {
+    const closable = () => {
+      caseRepoMock.findByTenantAndId.mockResolvedValue({
+        id: 'case-1',
+        tenant_id: 'tenant-a',
+        environment_id: 'env-1',
+        region: 'us',
+        severity: 'LOW',
+        status: 'NEW',
+      });
+    };
+    const close = () =>
+      service.transition({
+        tenantId: 'tenant-a',
+        caseId: 'case-1',
+        toState: 'CLOSED',
+        actorId: 'analyst-1',
+        reason: 'test push',
+      });
+
+    it('closes the alert that was escalated into the case, with an event, in the same transaction', async () => {
+      closable();
+      prismaMock.caseAlert.findMany
+        .mockResolvedValueOnce([{ alert_id: 'alert-1' }]) // linked to this case
+        .mockResolvedValueOnce([]); // not needed by another open case
+      prismaMock.alert.findMany.mockResolvedValue([{ id: 'alert-1' }]);
+
+      await close();
+
+      expect(prismaMock.alert.update).toHaveBeenCalledWith({
+        where: { id: 'alert-1' },
+        data: { status: 'CLOSED', resolved_at: expect.any(Date) },
+      });
+      const events = prismaMock.outboxEvent.create.mock.calls.map(
+        (c: any[]) => c[0].data,
+      );
+      expect(JSON.stringify(events)).toContain('alert.closed');
+      // Case change and alert change travel in ONE transaction.
+      expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+      expect(timelineMock.append).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Closed 1 linked alert' }),
+      );
+    });
+
+    it("only closes alerts that are still ESCALATED_TO_CASE, and only this tenant's", async () => {
+      closable();
+      prismaMock.caseAlert.findMany
+        .mockResolvedValueOnce([{ alert_id: 'a1' }, { alert_id: 'a2' }])
+        .mockResolvedValueOnce([]);
+      prismaMock.alert.findMany.mockResolvedValue([{ id: 'a1' }]);
+      await close();
+      expect(prismaMock.alert.findMany).toHaveBeenCalledWith({
+        where: {
+          tenant_id: 'tenant-a',
+          id: { in: ['a1', 'a2'] },
+          status: 'ESCALATED_TO_CASE',
+        },
+        select: { id: true },
+      });
+      expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves an alert open while another open case still depends on it', async () => {
+      closable();
+      prismaMock.caseAlert.findMany
+        .mockResolvedValueOnce([{ alert_id: 'a1' }, { alert_id: 'a2' }])
+        .mockResolvedValueOnce([{ alert_id: 'a2' }]); // a2 also linked to an open case
+      prismaMock.alert.findMany.mockResolvedValue([{ id: 'a1' }, { id: 'a2' }]);
+      await close();
+      expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
+      expect(prismaMock.alert.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'a1' } }),
+      );
+      expect(prismaMock.caseAlert.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            case_id: { not: 'case-1' },
+            case: { status: { not: 'CLOSED' } },
+          }),
+        }),
+      );
+    });
+
+    it('touches no alert when none are linked or none are escalated', async () => {
+      closable();
+      await close(); // no links at all
+      prismaMock.caseAlert.findMany.mockResolvedValueOnce([{ alert_id: 'a1' }]);
+      await close(); // linked but none escalated (alert.findMany -> [])
+      expect(prismaMock.alert.update).not.toHaveBeenCalled();
+    });
+
+    it('does not look at alerts for any other transition', async () => {
+      caseRepoMock.findByTenantAndId.mockResolvedValue({
+        id: 'case-1',
+        tenant_id: 'tenant-a',
+        environment_id: 'env-1',
+        region: 'us',
+        severity: 'LOW',
+        status: 'NEW',
+      });
+      await service.transition({
+        tenantId: 'tenant-a',
+        caseId: 'case-1',
+        toState: 'TRIAGED',
+        actorId: 'analyst-1',
+        reason: 'picked up',
+      });
+      expect(prismaMock.caseAlert.findMany).not.toHaveBeenCalled();
+      expect(prismaMock.alert.update).not.toHaveBeenCalled();
+    });
+
+    it('does not close alerts when a required review blocks the closure', async () => {
+      caseRepoMock.findByTenantAndId.mockResolvedValue({
+        id: 'case-1',
+        tenant_id: 'tenant-a',
+        environment_id: 'env-1',
+        region: 'us',
+        severity: 'HIGH',
+        status: 'NEW',
+      });
+      qualityReviewMock.requiresReview.mockReturnValue('CLOSURE_REVIEW');
+      qualityReviewMock.hasApproval.mockResolvedValue(false);
+      await expect(close()).rejects.toThrow(ConflictException);
+      expect(prismaMock.alert.update).not.toHaveBeenCalled();
+    });
   });
 
   it('re-checks an overdue RUNNING clock when the clock is read', async () => {
