@@ -1394,6 +1394,8 @@ export function CustomerThreatsIncidentsSection() {
                   onChanged={(message) => {
                     setBanner(message);
                     cases.reload();
+                    // Closing an incident closes the alerts escalated into it.
+                    alerts.reload();
                     report.reload();
                   }}
                 />
