@@ -25,6 +25,7 @@ import {
   AlertConditionDto,
   CreateAlertRuleDto,
   PreviewAlertRuleDto,
+  RunAlertRuleOnHistoryDto,
   SetAlertRuleEnabledDto,
   UpdateAlertRuleDto,
 } from './alert-rules.dto';
@@ -187,6 +188,29 @@ export class AlertRulesController {
     }
     const { data } = await this.ingest.updateAlertRule(tenantId, id, patch);
     return { data: toAlertRuleView(data) };
+  }
+
+  /**
+   * Run a rule over events received earlier. Reports what matched; raises alerts only
+   * when `raiseAlerts` is true. It can change the workspace's alerts, so the whole
+   * route needs write access.
+   */
+  @Post(':id/run-history')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSION_CODES.TENANT_RESOURCE_WRITE)
+  async runOnHistory(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: RunAlertRuleOnHistoryDto,
+  ) {
+    const tenantId = requireTenantId(headerTenantId, user?.tenantId);
+    await this.owned(tenantId, id);
+    return this.ingest.runAlertRuleOnHistory(tenantId, id, {
+      limit: dto.limit,
+      sinceHours: dto.sinceHours,
+      raiseAlerts: dto.raiseAlerts === true,
+    });
   }
 
   @Post(':id/enabled')

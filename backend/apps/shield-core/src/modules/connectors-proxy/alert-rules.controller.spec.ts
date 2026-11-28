@@ -10,6 +10,7 @@ import {
 import {
   CreateAlertRuleDto,
   PreviewAlertRuleDto,
+  RunAlertRuleOnHistoryDto,
   UpdateAlertRuleDto,
 } from './alert-rules.dto';
 import { ShieldIngestClient } from '../../internal-client/shield-ingest.client';
@@ -72,6 +73,9 @@ describe('AlertRulesController', () => {
       setAlertRuleEnabled: jest
         .fn()
         .mockResolvedValue({ data: row({ status: 'DISABLED' }) }),
+      runAlertRuleOnHistory: jest.fn().mockResolvedValue({
+        data: { evaluated: 5, matched: 2, alertsRaised: 0 },
+      }),
       previewAlertRule: jest
         .fn()
         .mockResolvedValue({ data: { evaluated: 1, matched: 1, samples: [] } }),
@@ -243,6 +247,35 @@ describe('AlertRulesController', () => {
     });
   });
 
+  describe('run on past events', () => {
+    it('reports only, unless alerts are explicitly asked for', async () => {
+      await ctl.runOnHistory(TENANT, user, RULE, { limit: 200 } as any);
+      expect(ingest.runAlertRuleOnHistory).toHaveBeenCalledWith(TENANT, RULE, {
+        limit: 200,
+        sinceHours: undefined,
+        raiseAlerts: false,
+      });
+      await ctl.runOnHistory(TENANT, user, RULE, {
+        raiseAlerts: true,
+        sinceHours: 48,
+      } as any);
+      expect(ingest.runAlertRuleOnHistory.mock.calls[1][2]).toMatchObject({
+        raiseAlerts: true,
+        sinceHours: 48,
+      });
+    });
+
+    it("will not run a shared rule or another tenant's rule", async () => {
+      ingest.listAlertRules.mockResolvedValue({
+        data: [row({ tenant_id: null }), row({ tenant_id: OTHER })],
+      });
+      await expect(
+        ctl.runOnHistory(TENANT, user, RULE, {} as any),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(ingest.runAlertRuleOnHistory).not.toHaveBeenCalled();
+    });
+  });
+
   it('builds a plain match when no threshold is given', () => {
     expect(buildDefinition({ conditions: [cond as any] })).toEqual({
       ruleType: 'MATCH',
@@ -354,6 +387,30 @@ describe('alert rule request validation', () => {
           limit: 201,
         })
       ).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe('run-on-history request validation', () => {
+  it('accepts an empty body (all defaults) and sensible values', async () => {
+    expect(await errors(RunAlertRuleOnHistoryDto, {})).toEqual([]);
+    expect(
+      await errors(RunAlertRuleOnHistoryDto, {
+        limit: 1000,
+        sinceHours: 24,
+        raiseAlerts: true,
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['limit above the cap', { limit: 1001 }],
+    ['zero limit', { limit: 0 }],
+    ['window over a year', { sinceHours: 8761 }],
+    ['alerts as text', { raiseAlerts: 'yes' }],
+  ])('rejects %s', async (_l, body) => {
+    expect(
+      (await errors(RunAlertRuleOnHistoryDto, body)).length,
     ).toBeGreaterThan(0);
   });
 });

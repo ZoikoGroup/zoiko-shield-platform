@@ -5,6 +5,7 @@ const get = vi.fn();
 const post = vi.fn();
 const patch = vi.fn();
 vi.mock("@/lib/backend", () => ({
+  asList: (v: unknown) => (Array.isArray(v) ? v : []),
   backend: {
     get: (...a: unknown[]) => get(...a),
     post: (...a: unknown[]) => post(...a),
@@ -92,7 +93,7 @@ describe("draft helpers", () => {
 
 describe("AlertRulesPanel", () => {
   it("lists the workspace's rules with severity and plain-words conditions", async () => {
-    get.mockResolvedValue({ data: [rule(), rule({ id: "r2", name: "Quiet one", enabled: false })] });
+    get.mockResolvedValue([rule(), rule({ id: "r2", name: "Quiet one", enabled: false })]);
     render(<AlertRulesPanel />);
     expect(await screen.findByText("Push to payments")).toBeTruthy();
     expect(screen.getByText("Quiet one")).toBeTruthy();
@@ -102,7 +103,7 @@ describe("AlertRulesPanel", () => {
   });
 
   it("invites the first rule when there are none", async () => {
-    get.mockResolvedValue({ data: [] });
+    get.mockResolvedValue([]);
     render(<AlertRulesPanel />);
     expect(await screen.findByText(/have not created any alert rules/)).toBeTruthy();
   });
@@ -114,7 +115,7 @@ describe("AlertRulesPanel", () => {
   });
 
   it("turns a rule off", async () => {
-    get.mockResolvedValue({ data: [rule()] });
+    get.mockResolvedValue([rule()]);
     post.mockResolvedValue({});
     render(<AlertRulesPanel />);
     fireEvent.click(await screen.findByText("Turn off"));
@@ -122,7 +123,7 @@ describe("AlertRulesPanel", () => {
   });
 
   it("creates a rule, after checking it, and reloads the list", async () => {
-    get.mockResolvedValue({ data: [] });
+    get.mockResolvedValue([]);
     post.mockResolvedValue({});
     render(<AlertRulesPanel />);
     fireEvent.click(await screen.findByText("+ New alert rule"));
@@ -147,7 +148,7 @@ describe("AlertRulesPanel", () => {
   });
 
   it("shows what the server refused", async () => {
-    get.mockResolvedValue({ data: [] });
+    get.mockResolvedValue([]);
     post.mockRejectedValue(new Error("A tenant can have at most 100 rules."));
     render(<AlertRulesPanel />);
     fireEvent.click(await screen.findByText("+ New alert rule"));
@@ -158,9 +159,11 @@ describe("AlertRulesPanel", () => {
   });
 
   it("tests a rule against recent events without saving it", async () => {
-    get.mockResolvedValue({ data: [] });
+    get.mockResolvedValue([]);
     post.mockResolvedValue({
-      data: { evaluated: 50, matched: 3, samples: [{ id: "e1", activity: "GIT_PUSH", resource: "acme/payments", actor: "alice", outcome: "SUCCESS" }] },
+      evaluated: 50,
+      matched: 3,
+      samples: [{ id: "e1", activity: "GIT_PUSH", resource: "acme/payments", actor: "alice", outcome: "SUCCESS" }],
     });
     render(<AlertRulesPanel />);
     fireEvent.click(await screen.findByText("+ New alert rule"));
@@ -178,21 +181,21 @@ describe("AlertRulesPanel", () => {
   });
 
   it("is honest when nothing matches or nothing has arrived yet", async () => {
-    get.mockResolvedValue({ data: [] });
-    post.mockResolvedValueOnce({ data: { evaluated: 20, matched: 0, samples: [] } });
+    get.mockResolvedValue([]);
+    post.mockResolvedValueOnce({ evaluated: 20, matched: 0, samples: [] });
     render(<AlertRulesPanel />);
     fireEvent.click(await screen.findByText("+ New alert rule"));
     fireEvent.change(screen.getByLabelText("Condition 1 value"), { target: { value: "x" } });
     fireEvent.click(screen.getByText("Test against recent events"));
     expect(await screen.findByText(/Nothing matched/)).toBeTruthy();
 
-    post.mockResolvedValueOnce({ data: { evaluated: 0, matched: 0, samples: [] } });
+    post.mockResolvedValueOnce({ evaluated: 0, matched: 0, samples: [] });
     fireEvent.click(screen.getByText("Test against recent events"));
     expect(await screen.findByText(/nothing to test against/)).toBeTruthy();
   });
 
   it("edits an existing rule in place", async () => {
-    get.mockResolvedValue({ data: [rule()] });
+    get.mockResolvedValue([rule()]);
     patch.mockResolvedValue({});
     render(<AlertRulesPanel />);
     fireEvent.click(await screen.findByText("Edit"));
@@ -204,5 +207,100 @@ describe("AlertRulesPanel", () => {
         expect.objectContaining({ name: "Renamed rule", conditions: [{ field: "resource_id", operator: "EQUALS", value: "acme/payments" }] }),
       ),
     );
+  });
+});
+
+describe("AlertRulesPanel: run on past events", () => {
+  const found = (over: object = {}) => ({
+    evaluated: 500,
+    matched: 4,
+    alertsRaised: 0,
+    alreadyAlerted: 0,
+    notAlerted: 0,
+    newest: "2026-11-28T10:00:00Z",
+    oldest: "2026-11-20T10:00:00Z",
+    samples: [{ id: "e1", activity: "GIT_PUSH", resource: "acme/payments", actor: "alice", outcome: "SUCCESS" }],
+    ...over,
+  });
+
+  it("a plain check only reports: it never asks for alerts to be raised", async () => {
+    get.mockResolvedValue([rule()]);
+    post.mockResolvedValue(found());
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Run on past events"));
+    fireEvent.click(screen.getByText("Check (changes nothing)"));
+
+    expect((await screen.findByRole("status")).textContent).toMatch(/4 of 500 past events match this rule/);
+    expect(post).toHaveBeenCalledWith("/api/v1/alert-rules/r1/run-history", { limit: 500, raiseAlerts: false });
+    expect(screen.getByText("GIT_PUSH · acme/payments · alice · SUCCESS")).toBeTruthy();
+  });
+
+  it("passes the chosen size and time range", async () => {
+    get.mockResolvedValue([rule()]);
+    post.mockResolvedValue(found());
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Run on past events"));
+    fireEvent.change(screen.getByLabelText("How many past events"), { target: { value: "1000" } });
+    fireEvent.change(screen.getByLabelText("Time range"), { target: { value: "2" } });
+    fireEvent.click(screen.getByText("Check (changes nothing)"));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/v1/alert-rules/r1/run-history", { limit: 1000, sinceHours: 168, raiseAlerts: false }),
+    );
+  });
+
+  it("raises alerts only through a second, explicit step, and says what happened", async () => {
+    get.mockResolvedValue([rule()]);
+    post.mockResolvedValueOnce(found()).mockResolvedValueOnce(found({ alertsRaised: 3, alreadyAlerted: 1 }));
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Run on past events"));
+    fireEvent.click(screen.getByText("Check (changes nothing)"));
+    fireEvent.click(await screen.findByText("Raise alerts for 4 of these"));
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1][1]).toMatchObject({ raiseAlerts: true });
+    expect((await screen.findByText(/3 new alerts raised, 1 already had one/)).textContent).toBeTruthy();
+    expect(screen.queryByText(/Raise alerts for/)).toBeNull();
+  });
+
+  it("is upfront about the 25-alert cap", async () => {
+    get.mockResolvedValue([rule()]);
+    post.mockResolvedValueOnce(found({ matched: 60 })).mockResolvedValueOnce(found({ matched: 60, alertsRaised: 25, notAlerted: 35 }));
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Run on past events"));
+    fireEvent.click(screen.getByText("Check (changes nothing)"));
+    fireEvent.click(await screen.findByText("Raise alerts for 25 of these"));
+    expect(await screen.findByText(/35 older matches left out/)).toBeTruthy();
+  });
+
+  it("changing the settings discards a result that no longer applies", async () => {
+    get.mockResolvedValue([rule()]);
+    post.mockResolvedValue(found());
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Run on past events"));
+    fireEvent.click(screen.getByText("Check (changes nothing)"));
+    await screen.findByRole("status");
+    fireEvent.change(screen.getByLabelText("How many past events"), { target: { value: "100" } });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/Raise alerts for/)).toBeNull();
+  });
+
+  it("shows the server's reason, and is honest about an empty history", async () => {
+    get.mockResolvedValue([rule()]);
+    post.mockRejectedValueOnce(new Error("Only single-event rules can be run on past events."));
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Run on past events"));
+    fireEvent.click(screen.getByText("Check (changes nothing)"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/single-event/);
+
+    post.mockResolvedValueOnce(found({ evaluated: 0, matched: 0, samples: [], newest: null, oldest: null }));
+    fireEvent.click(screen.getByText("Check (changes nothing)"));
+    expect(await screen.findByText(/No events were found in that range/)).toBeTruthy();
+  });
+
+  it("offers no history run for a rule that counts events over time", async () => {
+    get.mockResolvedValue([rule({ threshold: 5, windowMinutes: 10 })]);
+    render(<AlertRulesPanel />);
+    await screen.findByText("Push to payments");
+    expect(screen.queryByText("Run on past events")).toBeNull();
   });
 });

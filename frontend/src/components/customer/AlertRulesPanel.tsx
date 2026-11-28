@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { backend } from "@/lib/backend";
+import { asList, backend } from "@/lib/backend";
 
 /**
  * Alert rules a workspace administrator defines: "when an event matches these
@@ -190,10 +190,12 @@ function RuleForm({
     setBusy("test");
     setError(null);
     try {
-      const r = await backend.post<{ data: PreviewResult }>("/api/v1/alert-rules/preview", {
-        conditions: conditionsForApi(draft),
-      });
-      setPreview(r.data);
+      // backend.post already unwraps the { data } envelope.
+      setPreview(
+        await backend.post<PreviewResult>("/api/v1/alert-rules/preview", {
+          conditions: conditionsForApi(draft),
+        }),
+      );
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -330,17 +332,147 @@ function RuleForm({
   );
 }
 
+
+interface HistoryResult {
+  evaluated: number;
+  matched: number;
+  alertsRaised: number;
+  alreadyAlerted: number;
+  notAlerted: number;
+  newest: string | null;
+  oldest: string | null;
+  samples: PreviewResult["samples"];
+}
+
+export const HISTORY_LIMITS = [100, 500, 1000] as const;
+export const HISTORY_RANGES: ReadonlyArray<{ label: string; hours: number | undefined }> = [
+  { label: "any time", hours: undefined },
+  { label: "the last 24 hours", hours: 24 },
+  { label: "the last 7 days", hours: 168 },
+  { label: "the last 30 days", hours: 720 },
+];
+
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "");
+
+/**
+ * Run one rule over events that were received before it existed (or while it was off).
+ * "Check" only reports; nothing is created. Alerts are raised only by the second,
+ * explicit step, for at most the 25 newest matches, and never twice for the same event.
+ */
+function RunOnPastEvents({ rule, onClose }: { rule: AlertRule; onClose: () => void }) {
+  const [limit, setLimit] = useState<number>(500);
+  const [range, setRange] = useState(0);
+  const [busy, setBusy] = useState<"check" | "raise" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<HistoryResult | null>(null);
+  const [raised, setRaised] = useState(false);
+
+  const run = async (raiseAlerts: boolean) => {
+    setBusy(raiseAlerts ? "raise" : "check");
+    setError(null);
+    try {
+      const r = await backend.post<HistoryResult>(`/api/v1/alert-rules/${rule.id}/run-history`, {
+        limit,
+        ...(HISTORY_RANGES[range].hours ? { sinceHours: HISTORY_RANGES[range].hours } : {}),
+        raiseAlerts,
+      });
+      setResult(r);
+      setRaised(raiseAlerts);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const edited = (fn: () => void) => {
+    setResult(null);
+    setRaised(false);
+    fn();
+  };
+
+  return (
+    <div className="w-full rounded-xl border border-slate-700/80 bg-[#07101e] p-3 space-y-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-slate-300">
+        Check the last
+        <select aria-label="How many past events" value={limit} onChange={(e) => edited(() => setLimit(Number(e.target.value)))} className={SELECT}>
+          {HISTORY_LIMITS.map((n) => (
+            <option key={n} value={n}>
+              {n} events
+            </option>
+          ))}
+        </select>
+        received in
+        <select aria-label="Time range" value={range} onChange={(e) => edited(() => setRange(Number(e.target.value)))} className={SELECT}>
+          {HISTORY_RANGES.map((r, i) => (
+            <option key={r.label} value={i}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {result && (
+        <div role="status" className="rounded-lg border border-slate-700 bg-[#0c1829] p-3 space-y-1">
+          <div className="text-slate-100 font-semibold">
+            {result.evaluated === 0
+              ? "No events were found in that range."
+              : `${result.matched} of ${result.evaluated} past events match this rule.`}
+          </div>
+          {result.evaluated > 0 && (
+            <div className="text-slate-400">
+              Events from {day(result.oldest)} to {day(result.newest)}.
+            </div>
+          )}
+          {raised && (
+            <div className="text-emerald-300">
+              {result.alertsRaised} new alert{result.alertsRaised === 1 ? "" : "s"} raised
+              {result.alreadyAlerted > 0 && `, ${result.alreadyAlerted} already had one`}
+              {result.notAlerted > 0 && `, ${result.notAlerted} older match${result.notAlerted === 1 ? "" : "es"} left out (25 alerts at most per run)`}.
+            </div>
+          )}
+          {result.samples.map((x) => (
+            <div key={x.id} className="text-slate-400 font-mono">
+              {[x.activity, x.resource, x.actor, x.outcome].filter(Boolean).join(" · ")}
+            </div>
+          ))}
+        </div>
+      )}
+      {error && <p role="alert" className="text-red-300">{error}</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={busy !== null} onClick={() => run(false)} className={BTN}>
+          {busy === "check" ? "Checking…" : "Check (changes nothing)"}
+        </button>
+        {result && result.matched > 0 && !raised && (
+          <button type="button" disabled={busy !== null} onClick={() => run(true)} className={PRIMARY}>
+            {busy === "raise" ? "Raising…" : `Raise alerts for ${Math.min(result.matched, 25)} of these`}
+          </button>
+        )}
+        <button type="button" disabled={busy !== null} onClick={onClose} className={BTN}>
+          Close
+        </button>
+      </div>
+      <p className="text-slate-500">
+        Alerts are raised for the newest matches only (25 at most), and never twice for the same event. Rules that
+        count events over time can’t be run on past events yet.
+      </p>
+    </div>
+  );
+}
+
 export default function AlertRulesPanel() {
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<{ draft: Draft; editing: AlertRule | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [historyFor, setHistoryFor] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const r = await backend.get<{ data: AlertRule[] }>("/api/v1/alert-rules");
-      setRules(r.data ?? []);
+      // backend.get already unwraps the { data } envelope; asList copes with either shape.
+      setRules(asList<AlertRule>(await backend.get("/api/v1/alert-rules")));
       setLoadError(null);
     } catch (e) {
       setLoadError(messageOf(e));
@@ -421,7 +553,13 @@ export default function AlertRulesPanel() {
               <button type="button" disabled={busyId === rule.id} className={BTN} onClick={() => toggle(rule)}>
                 {rule.enabled ? "Turn off" : "Turn on"}
               </button>
+              {rule.threshold === null && (
+                <button type="button" className={BTN} onClick={() => setHistoryFor(historyFor === rule.id ? null : rule.id)}>
+                  Run on past events
+                </button>
+              )}
             </div>
+            {historyFor === rule.id && <RunOnPastEvents rule={rule} onClose={() => setHistoryFor(null)} />}
           </li>
         ))}
       </ul>
