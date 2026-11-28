@@ -178,3 +178,24 @@ export class SetAlertRuleEnabledDto {
   @IsBoolean()
   enabled!: boolean;
 }
+
+export class RunAlertRuleOnHistoryDto {
+  /** How many of the most recent events to look at. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  limit?: number;
+
+  /** Only events received within this many hours. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8760)
+  sinceHours?: number;
+
+  /** Raise alerts for matches. Without this, a run only reports what would match. */
+  @IsOptional()
+  @IsBoolean()
+  raiseAlerts?: boolean;
+}

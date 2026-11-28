@@ -8,6 +8,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsObject,
@@ -37,6 +38,10 @@ const MAX_TENANT_RULES = 100;
 const MAX_LIVE_RULES = 50;
 const PREVIEW_DEFAULT = 50;
 const PREVIEW_MAX = 200;
+/** How many past events one history run may look at, and how many alerts it may raise. */
+const HISTORY_MAX_EVENTS = 1000;
+const HISTORY_DEFAULT_EVENTS = 500;
+const HISTORY_MAX_ALERTS = 25;
 
 /**
  * shield-ingest's global ValidationPipe runs with forbidUnknownValues: true
@@ -156,6 +161,26 @@ export class PreviewRuleDto {
   @Min(1)
   @Max(PREVIEW_MAX)
   limit?: number;
+}
+
+export class RunHistoryDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(HISTORY_MAX_EVENTS)
+  limit?: number;
+
+  /** Only look at events recorded within this many hours (up to a year). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8760)
+  sinceHours?: number;
+
+  /** Off by default: a run only reports what would match. */
+  @IsOptional()
+  @IsBoolean()
+  raiseAlerts?: boolean;
 }
 
 /** A recorded evaluation of one rule against one event. */
@@ -580,6 +605,114 @@ export class DetectionEngineService {
       evaluated: events.length,
       matched: matches.length,
       samples: matches.slice(0, 5).map((e) => ({
+        id: e.id,
+        recordedAt: e.recorded_at,
+        activity: e.event_activity ?? e.event_class,
+        resource: e.resource_id,
+        actor: e.actor_user_id,
+        outcome: e.outcome,
+      })),
+    };
+  }
+
+  /**
+   * Run one of the tenant's own rules over events that were received BEFORE it existed
+   * (or while it was off). By default this only reports what would match. With
+   * `raiseAlerts` it also raises alerts for the newest matches, at most
+   * HISTORY_MAX_ALERTS per run, and never twice for the same event, so running it again
+   * does not duplicate alerts.
+   */
+  async runRuleOnHistory(
+    tenantId: string,
+    ruleId: string,
+    options: RunHistoryDto = {},
+  ) {
+    const rule = await this.getRuleById(tenantId, ruleId, false);
+    let definition: RuleDefinition;
+    try {
+      definition = JSON.parse(rule.condition_definition);
+    } catch {
+      throw new BadRequestException("This rule's conditions cannot be read.");
+    }
+    if (definition.ruleType !== 'MATCH') {
+      throw new BadRequestException(
+        'Only single-event rules can be run on past events. Rules that count events over time are not supported here yet.',
+      );
+    }
+    let requiredFields: string[] = [];
+    try {
+      requiredFields = JSON.parse(rule.required_fields || '[]');
+    } catch {
+      /* no required fields */
+    }
+
+    const take = Math.min(
+      Math.max(Math.floor(options.limit ?? HISTORY_DEFAULT_EVENTS), 1),
+      HISTORY_MAX_EVENTS,
+    );
+    const events = await this.prisma.normalizedEvent.findMany({
+      where: {
+        tenant_id: tenantId,
+        ...(options.sinceHours
+          ? {
+              recorded_at: {
+                gte: new Date(Date.now() - options.sinceHours * 3_600_000),
+              },
+            }
+          : {}),
+      },
+      orderBy: { recorded_at: 'desc' },
+      take,
+    });
+    const matches = events.filter(
+      (event) =>
+        requiredFields.every((f) => !!(event as any)[f]) &&
+        this.matchesDefinition(definition, event),
+    );
+
+    let alertsRaised = 0;
+    let alreadyAlerted = 0;
+    let notAlerted = 0;
+    if (options.raiseAlerts && matches.length > 0) {
+      const candidates = matches.slice(0, HISTORY_MAX_ALERTS);
+      notAlerted = matches.length - candidates.length;
+      const done = await this.prisma.detectionRun.findMany({
+        where: {
+          rule_id: rule.id,
+          tenant_id: tenantId,
+          result: 'MATCHED',
+          event_id: { in: candidates.map((e) => e.id) },
+        },
+        select: { event_id: true },
+      });
+      const seen = new Set(done.map((r) => r.event_id));
+      for (const event of candidates) {
+        if (seen.has(event.id)) {
+          alreadyAlerted++;
+          continue;
+        }
+        const run = await this.recordRun(
+          rule,
+          event,
+          'MATCHED',
+          `Rule '${rule.name}' matched past event '${event.id}' when run on history`,
+        );
+        if (this.alertService) {
+          await this.alertService.createAlertFromDetectionRun(run.id);
+        }
+        alertsRaised++;
+      }
+    }
+
+    return {
+      evaluated: events.length,
+      matched: matches.length,
+      alertsRaised,
+      alreadyAlerted,
+      notAlerted,
+      newest: events[0]?.recorded_at ?? null,
+      oldest: events[events.length - 1]?.recorded_at ?? null,
+      samples: matches.slice(0, 10).map((e) => ({
         id: e.id,
         recordedAt: e.recorded_at,
         activity: e.event_activity ?? e.event_class,

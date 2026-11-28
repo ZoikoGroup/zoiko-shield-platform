@@ -348,3 +348,135 @@ describe('replays are unchanged: they still record every evaluation', () => {
     );
   });
 });
+
+describe('DetectionEngineService.runRuleOnHistory', () => {
+  const rule = (over: object = {}) => ({
+    ...matchRule(),
+    detectionRuns: [],
+    ...over,
+  });
+  const events = [
+    event({ id: 'a' }),
+    event({ id: 'b', resource_id: 'unrelated/repo' }),
+    event({ id: 'c' }),
+  ];
+  function setup(opts: { rule?: any; events?: any[]; done?: string[] } = {}) {
+    const built = build([], { events: opts.events ?? events });
+    built.prisma.detectionRule.findFirst = jest
+      .fn()
+      .mockResolvedValue(opts.rule === undefined ? rule() : opts.rule);
+    built.prisma.detectionRun.findMany = jest
+      .fn()
+      .mockResolvedValue((opts.done ?? []).map((id) => ({ event_id: id })));
+    return built;
+  }
+
+  it('by default only reports what would match: no runs, no alerts', async () => {
+    const { service, prisma, alerts } = setup();
+    const r = await service.runRuleOnHistory(T, 'rule-1');
+    expect(r).toMatchObject({ evaluated: 3, matched: 2, alertsRaised: 0 });
+    expect(r.samples.map((x) => x.id)).toEqual(['a', 'c']);
+    expect(prisma.detectionRun.create).not.toHaveBeenCalled();
+    expect(alerts.createAlertFromDetectionRun).not.toHaveBeenCalled();
+  });
+
+  it('raises one alert per matching event when asked', async () => {
+    const { service, prisma, alerts } = setup();
+    const r = await service.runRuleOnHistory(T, 'rule-1', {
+      raiseAlerts: true,
+    });
+    expect(r).toMatchObject({ matched: 2, alertsRaised: 2, alreadyAlerted: 0 });
+    expect(prisma.detectionRun.create).toHaveBeenCalledTimes(2);
+    expect(alerts.createAlertFromDetectionRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('never alerts twice for the same event, so a re-run adds nothing', async () => {
+    const { service, alerts } = setup({ done: ['a'] });
+    const r = await service.runRuleOnHistory(T, 'rule-1', {
+      raiseAlerts: true,
+    });
+    expect(r).toMatchObject({ alertsRaised: 1, alreadyAlerted: 1 });
+    expect(alerts.createAlertFromDetectionRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps how many alerts one run can raise, and says how many it left out', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => event({ id: `e${i}` }));
+    const { service, alerts } = setup({ events: many });
+    const r = await service.runRuleOnHistory(T, 'rule-1', {
+      raiseAlerts: true,
+    });
+    expect(r).toMatchObject({ matched: 40, alertsRaised: 25, notAlerted: 15 });
+    expect(alerts.createAlertFromDetectionRun).toHaveBeenCalledTimes(25);
+  });
+
+  it("only touches the tenant's own rule, not a shared one", async () => {
+    const { service, prisma } = setup();
+    await service.runRuleOnHistory(T, 'rule-1');
+    expect(prisma.detectionRule.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'rule-1', tenant_id: T } }),
+    );
+    const none = setup({ rule: null });
+    await expect(none.service.runRuleOnHistory(T, 'x')).rejects.toThrow(
+      /not found/,
+    );
+  });
+
+  it('looks only at the tenant, newest first, within bounds and an optional time range', async () => {
+    const { service, prisma } = setup();
+    await service.runRuleOnHistory(T, 'rule-1', {
+      limit: 99999,
+      sinceHours: 24,
+    });
+    const arg = prisma.normalizedEvent.findMany.mock.calls[0][0];
+    expect(arg.take).toBe(1000);
+    expect(arg.orderBy).toEqual({ recorded_at: 'desc' });
+    expect(arg.where.tenant_id).toBe(T);
+    expect(Date.now() - arg.where.recorded_at.gte.getTime()).toBeGreaterThan(
+      23 * 3_600_000,
+    );
+    await service.runRuleOnHistory(T, 'rule-1');
+    expect(prisma.normalizedEvent.findMany.mock.calls[1][0].take).toBe(500);
+    expect(prisma.normalizedEvent.findMany.mock.calls[1][0].where).toEqual({
+      tenant_id: T,
+    });
+  });
+
+  it('refuses rules it cannot honestly run over history', async () => {
+    const threshold = rule({
+      condition_definition: JSON.stringify({
+        ruleType: 'THRESHOLD',
+        conditions: [],
+        threshold: 3,
+        windowMinutes: 5,
+      }),
+    });
+    await expect(
+      setup({ rule: threshold }).service.runRuleOnHistory(T, 'rule-1'),
+    ).rejects.toThrow(/single-event/);
+    await expect(
+      setup({
+        rule: rule({ condition_definition: '{nope' }),
+      }).service.runRuleOnHistory(T, 'rule-1'),
+    ).rejects.toThrow(/cannot be read/);
+  });
+
+  it('skips events missing a field the rule requires', async () => {
+    const { service } = setup({
+      rule: rule({ required_fields: '["source_ip"]' }),
+    });
+    expect((await service.runRuleOnHistory(T, 'rule-1')).matched).toBe(0);
+  });
+
+  it('works on an empty history', async () => {
+    const { service } = setup({ events: [] });
+    expect(
+      await service.runRuleOnHistory(T, 'rule-1', { raiseAlerts: true }),
+    ).toMatchObject({
+      evaluated: 0,
+      matched: 0,
+      alertsRaised: 0,
+      newest: null,
+      oldest: null,
+    });
+  });
+});

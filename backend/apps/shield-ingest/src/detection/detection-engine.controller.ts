@@ -16,6 +16,7 @@ import {
   CreateDetectionRuleDto,
   UpdateDetectionRuleDto,
   PreviewRuleDto,
+  RunHistoryDto,
 } from './detection-engine.service';
 import { requireTenantId } from '../security/tenant-context';
 
@@ -138,6 +139,28 @@ export class DetectionEngineController {
         requireTenantId(headerTenantId),
         dto.conditionDefinition,
         dto.limit,
+      ),
+    };
+  }
+
+  /**
+   * POST /api/v1/detections/:detectionId/run-history
+   * Run a tenant-owned rule over events received earlier. Reports matches; raises
+   * alerts only when asked to.
+   */
+  @Post(':detectionId/run-history')
+  @HttpCode(HttpStatus.OK)
+  async runHistory(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Param('detectionId') detectionId: string,
+    @Body() dto: RunHistoryDto,
+  ) {
+    return {
+      statusCode: HttpStatus.OK,
+      data: await this.detectionService.runRuleOnHistory(
+        requireTenantId(headerTenantId),
+        detectionId,
+        dto,
       ),
     };
   }

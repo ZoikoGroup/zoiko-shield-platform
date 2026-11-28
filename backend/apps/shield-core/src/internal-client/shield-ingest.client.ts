@@ -386,6 +386,18 @@ export class ShieldIngestClient {
     );
   }
 
+  runAlertRuleOnHistory(
+    tenantId: string,
+    id: string,
+    dto: unknown,
+  ): Promise<any> {
+    return this.post(
+      `/api/v1/detections/${encodeURIComponent(id)}/run-history`,
+      dto,
+      { 'x-tenant-id': tenantId },
+    );
+  }
+
   previewAlertRule(tenantId: string, dto: unknown): Promise<any> {
     return this.post('/api/v1/detections/preview', dto, {
       'x-tenant-id': tenantId,

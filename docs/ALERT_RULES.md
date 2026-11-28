@@ -28,6 +28,22 @@ that window, so a burst raises one alert, not one per event.
 alert. Use it to catch a rule that matches nothing (a typo) or everything (too
 broad).
 
+## Run a rule on events that already happened
+
+A new rule only sees events received **after** it exists. To apply it to earlier
+events, click **Run on past events** on the rule:
+
+1. Choose how many recent events to look at (100 / 500 / 1000) and a time range.
+2. **Check (changes nothing)** reports how many of those events match, with
+   examples and the date span covered.
+3. If you want alerts for them, click **Raise alerts for N of these**. This
+   creates alerts for the **newest 25** matches at most, and never a second alert
+   for an event that already has one, so running it again is safe.
+
+Only single-event rules can be run on past events. Rules that count events over
+time ("5 times in 10 minutes") cannot yet. Running over history needs tenant
+**write** access because it can create alerts.
+
 ## Example
 
 Alert whenever someone pushes to the payments repository:
@@ -38,9 +54,8 @@ Alert whenever someone pushes to the payments repository:
 
 ## Limits worth knowing
 
-- Rules apply to events received **after** the rule is created or turned on.
-  They do not go back over history (use the test button to see how it would have
-  behaved).
+- Live matching applies to events received **after** the rule is created or
+  turned on. Use **Run on past events** to apply it to earlier ones.
 - A rule fires on a match. It cannot yet express "an event did **not** happen",
   or conditions on a specific Git branch (the branch is not a field of the
   normalized event).
@@ -64,6 +79,7 @@ All under `/api/v1/alert-rules` (documented in `docs/swagger.yaml`):
 | PATCH | `/{id}` | Edit name, severity, conditions, threshold |
 | POST | `/{id}/enabled` | `{ "enabled": true \| false }` |
 | POST | `/preview` | Test conditions against recent events |
+| POST | `/{id}/run-history` | Run a rule over past events; `{ limit, sinceHours, raiseAlerts }` (reports only unless `raiseAlerts` is true) |
 
 The tenant always comes from the signed-in session; a tenant id in a request
 body is ignored.

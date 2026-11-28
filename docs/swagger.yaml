@@ -44906,6 +44906,74 @@ paths:
           description: Not signed in
         '403':
           description: Missing tenant permission
+  /api/v1/alert-rules/{id}/run-history:
+    post:
+      tags:
+        - AlertRules
+      summary: Run an alert rule over past events
+      description: >-
+        Looks at events the workspace received earlier and reports how many match the rule. With raiseAlerts it also raises alerts for the newest matches. Only your own single-event rules can be run. Requires tenant write access.
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  description: How many of the most recent events to look at (default 500)
+                sinceHours:
+                  type: integer
+                  minimum: 1
+                  maximum: 8760
+                  description: Only events received within this many hours
+                raiseAlerts:
+                  type: boolean
+                  description: Raise alerts for matches (newest 25 at most, never twice for the same event). Without it the run only reports what would match.
+      responses:
+        '200':
+          description: What the run found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  evaluated:
+                    type: integer
+                  matched:
+                    type: integer
+                  alertsRaised:
+                    type: integer
+                  alreadyAlerted:
+                    type: integer
+                  notAlerted:
+                    type: integer
+                  samples:
+                    type: array
+                    items:
+                      type: object
+        '400':
+          description: The rule cannot be run on past events (for example a threshold rule)
+        '401':
+          description: Not signed in
+        '403':
+          description: Missing tenant write permission
+        '404':
+          description: No such rule in this workspace
   /api/v1/alert-rules/{id}/enabled:
     post:
       tags:
@@ -44950,6 +45018,73 @@ paths:
           description: Not signed in
         '403':
           description: Missing tenant permission
+  /api/v1/detections/{detectionId}/run-history:
+    post:
+      tags:
+        - DetectionEngine
+      summary: Run a tenant rule over past events
+      description: >-
+        Internal route used by shield-core. Reports matches over the tenant's earlier events and optionally raises alerts for them.
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - name: detectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  description: How many of the most recent events to look at (default 500)
+                sinceHours:
+                  type: integer
+                  minimum: 1
+                  maximum: 8760
+                  description: Only events received within this many hours
+                raiseAlerts:
+                  type: boolean
+                  description: Raise alerts for matches (newest 25 at most, never twice for the same event). Without it the run only reports what would match.
+      responses:
+        '200':
+          description: What the run found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  evaluated:
+                    type: integer
+                  matched:
+                    type: integer
+                  alertsRaised:
+                    type: integer
+                  alreadyAlerted:
+                    type: integer
+                  notAlerted:
+                    type: integer
+                  samples:
+                    type: array
+                    items:
+                      type: object
+        '400':
+          description: The rule cannot be run on past events (for example a threshold rule)
+        '401':
+          description: Not signed in
+        '403':
+          description: Missing tenant write permission
+        '404':
+          description: No such rule in this workspace
   /api/v1/detections/preview:
     post:
       tags:
