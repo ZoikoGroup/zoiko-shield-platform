@@ -40,6 +40,8 @@ export const ALERT_RULE_OPERATORS = [
   'NOT_EQUALS',
   'CONTAINS',
   'IN',
+  'NOT_CONTAINS',
+  'NOT_IN',
 ] as const;
 
 export const ALERT_RULE_SEVERITIES = [
@@ -58,7 +60,8 @@ export class ConditionValueConstraint implements ValidatorConstraintInterface {
   validate(value: unknown, args: ValidationArguments): boolean {
     const ok = (v: unknown) =>
       typeof v === 'string' && v.length > 0 && v.length <= MAX_VALUE_LENGTH;
-    if ((args.object as { operator?: string })?.operator === 'IN') {
+    const op = (args.object as { operator?: string })?.operator;
+    if (op === 'IN' || op === 'NOT_IN') {
       return (
         Array.isArray(value) &&
         value.length > 0 &&
@@ -70,7 +73,7 @@ export class ConditionValueConstraint implements ValidatorConstraintInterface {
   }
 
   defaultMessage(): string {
-    return `value must be text up to ${MAX_VALUE_LENGTH} characters (a list of up to ${MAX_IN_VALUES} for IN)`;
+    return `value must be text up to ${MAX_VALUE_LENGTH} characters (a list of up to ${MAX_IN_VALUES} for IN / NOT_IN)`;
   }
 }
 
@@ -105,6 +108,13 @@ class AlertRuleBase {
   @Min(1)
   @Max(1440)
   windowMinutes?: number;
+
+  /** Single-event rules only: stay quiet for this many minutes after the rule fires. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  cooldownMinutes?: number;
 }
 
 export class CreateAlertRuleDto extends AlertRuleBase {
@@ -157,6 +167,12 @@ export class UpdateAlertRuleDto {
   @Min(1)
   @Max(1440)
   windowMinutes?: number;
+  /** Single-event rules only: stay quiet for this many minutes after the rule fires. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  cooldownMinutes?: number;
 }
 
 export class PreviewAlertRuleDto {

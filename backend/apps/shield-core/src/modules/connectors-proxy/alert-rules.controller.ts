@@ -48,6 +48,8 @@ export function toAlertRuleView(rule: any) {
     threshold: def.ruleType === 'THRESHOLD' ? (def.threshold ?? null) : null,
     windowMinutes:
       def.ruleType === 'THRESHOLD' ? (def.windowMinutes ?? null) : null,
+    cooldownMinutes:
+      def.ruleType === 'MATCH' ? (def.cooldownMinutes ?? null) : null,
     version: rule.current_version,
     createdAt: rule.created_at,
     updatedAt: rule.updated_at,
@@ -60,14 +62,23 @@ export function toAlertRuleView(rule: any) {
  */
 export function buildDefinition(input: {
   conditions: AlertConditionDto[];
-  threshold?: number;
-  windowMinutes?: number;
+  threshold?: number | null;
+  windowMinutes?: number | null;
+  cooldownMinutes?: number | null;
 }) {
-  const hasT = input.threshold !== undefined;
-  const hasW = input.windowMinutes !== undefined;
+  const threshold = input.threshold ?? undefined;
+  const windowMinutes = input.windowMinutes ?? undefined;
+  const cooldownMinutes = input.cooldownMinutes ?? undefined;
+  const hasT = threshold !== undefined;
+  const hasW = windowMinutes !== undefined;
   if (hasT !== hasW) {
     throw new BadRequestException(
       'Set both "threshold" and "windowMinutes", or neither.',
+    );
+  }
+  if (hasT && cooldownMinutes !== undefined) {
+    throw new BadRequestException(
+      'A cooldown applies to single-event rules. A rule with a threshold already stays quiet for the rest of its window.',
     );
   }
   return {
@@ -77,10 +88,18 @@ export function buildDefinition(input: {
       operator,
       value,
     })),
-    ...(hasT
-      ? { threshold: input.threshold, windowMinutes: input.windowMinutes }
-      : {}),
+    ...(hasT ? { threshold, windowMinutes } : {}),
+    ...(cooldownMinutes !== undefined ? { cooldownMinutes } : {}),
   };
+}
+
+/**
+ * An edit keeps what it does not mention, and an explicit null clears it (that is how a
+ * threshold or cooldown is removed).
+ */
+function edited<T>(sent: T | null | undefined, existing: T | null | undefined) {
+  if (sent === null) return undefined;
+  return sent ?? existing ?? undefined;
 }
 
 /**
@@ -178,12 +197,20 @@ export class AlertRulesController {
     const touchesCondition =
       dto.conditions !== undefined ||
       dto.threshold !== undefined ||
-      dto.windowMinutes !== undefined;
+      dto.windowMinutes !== undefined ||
+      dto.cooldownMinutes !== undefined;
     if (touchesCondition) {
+      const givingThreshold =
+        typeof dto.threshold === 'number' ||
+        typeof dto.windowMinutes === 'number';
       patch.conditionDefinition = buildDefinition({
         conditions: dto.conditions ?? existing.conditions,
-        threshold: dto.threshold ?? existing.threshold ?? undefined,
-        windowMinutes: dto.windowMinutes ?? existing.windowMinutes ?? undefined,
+        threshold: edited(dto.threshold, existing.threshold),
+        windowMinutes: edited(dto.windowMinutes, existing.windowMinutes),
+        // Giving a rule a threshold replaces its cooldown rather than conflicting with it.
+        cooldownMinutes: givingThreshold
+          ? undefined
+          : edited(dto.cooldownMinutes, existing.cooldownMinutes),
       });
     }
     const { data } = await this.ingest.updateAlertRule(tenantId, id, patch);

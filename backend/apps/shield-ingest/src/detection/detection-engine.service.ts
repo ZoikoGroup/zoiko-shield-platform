@@ -26,6 +26,8 @@ const OPERATORS = [
   'NOT_EQUALS',
   'CONTAINS',
   'IN',
+  'NOT_CONTAINS',
+  'NOT_IN',
   'GREATER_THAN',
   'LESS_THAN',
 ] as const;
@@ -88,6 +90,16 @@ export class RuleDefinition {
   @IsInt()
   @Min(1)
   threshold?: number;
+
+  /**
+   * MATCH rules only: after the rule fires, stay quiet for this many minutes instead of
+   * raising an alert (and an incident) for every further matching event.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  cooldownMinutes?: number;
 }
 
 export class CreateDetectionRuleDto {
@@ -470,6 +482,27 @@ export class DetectionEngineService {
       }
     }
 
+    // A MATCH rule with a cooldown stays quiet after it fires, so one noisy source does not
+    // become an alert and an incident per event. Replays are unaffected.
+    if (
+      options.live &&
+      definition.ruleType === 'MATCH' &&
+      definition.cooldownMinutes
+    ) {
+      const recent = await this.prisma.detectionRun.findFirst({
+        where: {
+          rule_id: rule.id,
+          tenant_id: event.tenant_id,
+          result: 'MATCHED',
+          executed_at: {
+            gte: new Date(Date.now() - definition.cooldownMinutes * 60 * 1000),
+          },
+        },
+        select: { id: true },
+      });
+      if (recent) return null;
+    }
+
     // Match found!
     const run = await this.recordRun(
       rule,
@@ -506,6 +539,19 @@ export class DetectionEngineService {
         return (
           Array.isArray(cond.value) &&
           cond.value
+            .map((v) => String(v).toLowerCase())
+            .includes(String(val).toLowerCase())
+        );
+      // Like NOT_EQUALS, these need the field to be present: an event that does not carry
+      // the field at all is not matched, rather than being treated as "not that value".
+      case 'NOT_CONTAINS':
+        return !String(val)
+          .toLowerCase()
+          .includes(String(cond.value).toLowerCase());
+      case 'NOT_IN':
+        return (
+          Array.isArray(cond.value) &&
+          !cond.value
             .map((v) => String(v).toLowerCase())
             .includes(String(val).toLowerCase())
         );

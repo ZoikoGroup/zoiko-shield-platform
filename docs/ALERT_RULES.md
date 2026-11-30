@@ -12,7 +12,7 @@ A condition is *field* + *operator* + *value*:
 
 | Field examples | Operators |
 | --- | --- |
-| Activity (`GIT_PUSH`), Resource (the repository), Actor, Actor email, Outcome, Event class, Source IP … | is · is not · contains · is one of (comma separated) |
+| Activity (`GIT_PUSH`), Resource (the repository), Actor, Actor email, Outcome, Event class, Source IP … | is · is not · contains · is one of (comma separated) · does not contain · is not one of |
 
 Matching ignores upper/lower case. Up to 10 conditions per rule, all of which
 must hold.
@@ -20,6 +20,21 @@ must hold.
 **Only alert when it happens several times** (optional): "alert after 5 matching
 events within 10 minutes". When it fires, the rule stays quiet for the rest of
 that window, so a burst raises one alert, not one per event.
+
+## Keeping a rule quiet
+
+- **Except when…** adds exclusions to a rule, for example *Activity is `GIT_PUSH`*
+  except *Resource contains `test`*. Exclusions use the "is not", "does not
+  contain" and "is not one of" operators. Like "is not", they need the event to
+  actually carry that field: an event with no value for it does not match.
+- **Don't alert again for N minutes** (single-event rules): after the rule fires,
+  it stays quiet for N minutes, so one busy repository doesn't create an alert
+  and an incident for every push. Rules that count events over time already do
+  this for the rest of their window, so the two can't be combined.
+- **Templates** on a new rule fill in common starting points.
+- Editing a rule can also **remove** its threshold or cooldown.
+
+Running a rule on past events isn't affected by the cooldown.
 
 ## Try before you save
 

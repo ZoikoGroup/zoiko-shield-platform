@@ -276,6 +276,156 @@ describe('AlertRulesController', () => {
     });
   });
 
+  describe('noise controls', () => {
+    it('keeps a cooldown on a single-event rule, and shows it', async () => {
+      await ctl.create(TENANT, user, {
+        name: 'Push to payments',
+        severity: 'LOW',
+        conditions: [cond],
+        cooldownMinutes: 30,
+      } as any);
+      expect(
+        ingest.createAlertRule.mock.calls[0][1].conditionDefinition,
+      ).toEqual({
+        ruleType: 'MATCH',
+        conditions: [cond],
+        cooldownMinutes: 30,
+      });
+      expect(
+        toAlertRuleView(
+          row({
+            condition_definition: JSON.stringify({
+              ruleType: 'MATCH',
+              conditions: [cond],
+              cooldownMinutes: 30,
+            }),
+          }),
+        ).cooldownMinutes,
+      ).toBe(30);
+      expect(toAlertRuleView(row()).cooldownMinutes).toBeNull();
+    });
+
+    it('refuses a cooldown on a threshold rule, which already has its own quiet window', () => {
+      expect(() =>
+        buildDefinition({
+          conditions: [cond as any],
+          threshold: 5,
+          windowMinutes: 10,
+          cooldownMinutes: 30,
+        }),
+      ).toThrow(/single-event/);
+    });
+
+    it('passes exclusion operators through', async () => {
+      const except = {
+        field: 'resource_id',
+        operator: 'NOT_IN',
+        value: ['a/b', 'c/d'],
+      };
+      await ctl.create(TENANT, user, {
+        name: 'Push except tests',
+        severity: 'HIGH',
+        conditions: [cond, except],
+      } as any);
+      expect(
+        ingest.createAlertRule.mock.calls[0][1].conditionDefinition.conditions,
+      ).toEqual([cond, except]);
+    });
+
+    it('an edit can ADD a cooldown, change it, and clear it with null', async () => {
+      await ctl.update(TENANT, user, RULE, { cooldownMinutes: 15 } as any);
+      expect(
+        ingest.updateAlertRule.mock.calls[0][2].conditionDefinition,
+      ).toMatchObject({ cooldownMinutes: 15 });
+
+      ingest.listAlertRules.mockResolvedValue({
+        data: [
+          row({
+            condition_definition: JSON.stringify({
+              ruleType: 'MATCH',
+              conditions: [cond],
+              cooldownMinutes: 15,
+            }),
+          }),
+        ],
+      });
+      await ctl.update(TENANT, user, RULE, { name: 'Renamed' } as any);
+      expect(ingest.updateAlertRule.mock.calls[1][2]).toEqual({
+        name: 'Renamed',
+      }); // untouched
+      await ctl.update(TENANT, user, RULE, { cooldownMinutes: null } as any);
+      expect(
+        ingest.updateAlertRule.mock.calls[2][2].conditionDefinition,
+      ).toEqual({ ruleType: 'MATCH', conditions: [cond] });
+    });
+
+    it('an edit can REMOVE a threshold with null (turning it back into a plain match)', async () => {
+      ingest.listAlertRules.mockResolvedValue({
+        data: [
+          row({
+            condition_definition: JSON.stringify({
+              ruleType: 'THRESHOLD',
+              conditions: [cond],
+              threshold: 5,
+              windowMinutes: 10,
+            }),
+          }),
+        ],
+      });
+      await ctl.update(TENANT, user, RULE, {
+        threshold: null,
+        windowMinutes: null,
+      } as any);
+      expect(
+        ingest.updateAlertRule.mock.calls[0][2].conditionDefinition,
+      ).toEqual({ ruleType: 'MATCH', conditions: [cond] });
+    });
+
+    it('giving a rule a threshold replaces its cooldown instead of failing', async () => {
+      ingest.listAlertRules.mockResolvedValue({
+        data: [
+          row({
+            condition_definition: JSON.stringify({
+              ruleType: 'MATCH',
+              conditions: [cond],
+              cooldownMinutes: 15,
+            }),
+          }),
+        ],
+      });
+      await ctl.update(TENANT, user, RULE, {
+        threshold: 4,
+        windowMinutes: 20,
+      } as any);
+      expect(
+        ingest.updateAlertRule.mock.calls[0][2].conditionDefinition,
+      ).toEqual({
+        ruleType: 'THRESHOLD',
+        conditions: [cond],
+        threshold: 4,
+        windowMinutes: 20,
+      });
+    });
+
+    it('cooldown on an existing threshold rule is refused, not silently dropped', async () => {
+      ingest.listAlertRules.mockResolvedValue({
+        data: [
+          row({
+            condition_definition: JSON.stringify({
+              ruleType: 'THRESHOLD',
+              conditions: [cond],
+              threshold: 5,
+              windowMinutes: 10,
+            }),
+          }),
+        ],
+      });
+      await expect(
+        ctl.update(TENANT, user, RULE, { cooldownMinutes: 10 } as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   it('builds a plain match when no threshold is given', () => {
     expect(buildDefinition({ conditions: [cond as any] })).toEqual({
       ruleType: 'MATCH',
@@ -412,5 +562,70 @@ describe('run-on-history request validation', () => {
     expect(
       (await errors(RunAlertRuleOnHistoryDto, body)).length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe('noise-control request validation', () => {
+  const ok = {
+    name: 'Push except tests',
+    severity: 'HIGH',
+    conditions: [{ field: 'resource_id', operator: 'EQUALS', value: 'x' }],
+  };
+
+  it('accepts the exclusion operators with the right value shape', async () => {
+    expect(
+      await errors(CreateAlertRuleDto, {
+        ...ok,
+        conditions: [
+          { field: 'resource_id', operator: 'NOT_IN', value: ['a', 'b'] },
+        ],
+      }),
+    ).toEqual([]);
+    expect(
+      await errors(CreateAlertRuleDto, {
+        ...ok,
+        conditions: [
+          { field: 'resource_id', operator: 'NOT_CONTAINS', value: 'test' },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [
+      'NOT_IN with a single value',
+      { field: 'resource_id', operator: 'NOT_IN', value: 'a' },
+    ],
+    [
+      'NOT_IN with an empty list',
+      { field: 'resource_id', operator: 'NOT_IN', value: [] },
+    ],
+    [
+      'NOT_CONTAINS with a list',
+      { field: 'resource_id', operator: 'NOT_CONTAINS', value: ['a'] },
+    ],
+  ])('rejects %s', async (_l, c) => {
+    expect(
+      (await errors(CreateAlertRuleDto, { ...ok, conditions: [c] })).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each([[0], [1441], [1.5]])('rejects a cooldown of %s', async (n) => {
+    expect(
+      (await errors(CreateAlertRuleDto, { ...ok, cooldownMinutes: n })).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('accepts a cooldown within a day, and null to clear it on an edit', async () => {
+    expect(
+      await errors(CreateAlertRuleDto, { ...ok, cooldownMinutes: 1440 }),
+    ).toEqual([]);
+    expect(
+      await errors(UpdateAlertRuleDto, {
+        cooldownMinutes: null,
+        threshold: null,
+        windowMinutes: null,
+      }),
+    ).toEqual([]);
   });
 });

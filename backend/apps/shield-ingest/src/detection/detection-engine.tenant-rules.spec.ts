@@ -480,3 +480,139 @@ describe('DetectionEngineService.runRuleOnHistory', () => {
     });
   });
 });
+
+describe('exclusions and cooldown', () => {
+  it('NOT_IN and NOT_CONTAINS exclude, and need the field to be present', async () => {
+    const cases: Array<[any, boolean]> = [
+      [
+        {
+          field: 'resource_id',
+          operator: 'NOT_IN',
+          value: ['other/repo', 'Acme/Payments'],
+        },
+        false,
+      ],
+      [
+        { field: 'resource_id', operator: 'NOT_IN', value: ['other/repo'] },
+        true,
+      ],
+      [
+        { field: 'resource_id', operator: 'NOT_CONTAINS', value: 'PAYMENTS' },
+        false,
+      ],
+      [
+        { field: 'resource_id', operator: 'NOT_CONTAINS', value: 'billing' },
+        true,
+      ],
+      // the event has no source_ip at all: not matched, like NOT_EQUALS
+      [{ field: 'source_ip', operator: 'NOT_IN', value: ['1.2.3.4'] }, false],
+      [{ field: 'source_ip', operator: 'NOT_CONTAINS', value: '1.2' }, false],
+      // NOT_IN with something that is not a list never matches
+      [
+        { field: 'resource_id', operator: 'NOT_IN', value: 'other/repo' },
+        false,
+      ],
+    ];
+    for (const [cond, expected] of cases) {
+      const { service } = build([matchRule({}, [cond])]);
+      const got = (await service.evaluateTenantRules(event())).length > 0;
+      if (got !== expected)
+        throw new Error(
+          `${JSON.stringify(cond)}: expected ${expected}, got ${got}`,
+        );
+    }
+  });
+
+  it('"push, except test repositories" alerts on a real repo and not on a test one', async () => {
+    const conditions = [
+      { field: 'event_activity', operator: 'EQUALS', value: 'GIT_PUSH' },
+      { field: 'resource_id', operator: 'NOT_CONTAINS', value: 'test' },
+    ];
+    expect(
+      (
+        await build([matchRule({}, conditions)]).service.evaluateTenantRules(
+          event(),
+        )
+      ).length,
+    ).toBe(1);
+    expect(
+      (
+        await build([matchRule({}, conditions)]).service.evaluateTenantRules(
+          event({ resource_id: 'me/testing-repo' }),
+        )
+      ).length,
+    ).toBe(0);
+  });
+
+  describe('cooldown', () => {
+    const cooling = (minutes: number) =>
+      matchRule({
+        condition_definition: JSON.stringify({
+          ruleType: 'MATCH',
+          cooldownMinutes: minutes,
+          conditions: [
+            {
+              field: 'resource_id',
+              operator: 'EQUALS',
+              value: 'acme/payments',
+            },
+          ],
+        }),
+      });
+
+    it('alerts the first time, when nothing has fired recently', async () => {
+      const { service, alerts } = build([cooling(30)]);
+      expect(await service.evaluateTenantRules(event())).toHaveLength(1);
+      expect(alerts.createAlertFromDetectionRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays quiet while the rule fired within its cooldown, and writes nothing', async () => {
+      const { service, prisma, alerts } = build([cooling(30)], {
+        recentMatch: { id: 'earlier' },
+      });
+      expect(await service.evaluateTenantRules(event())).toEqual([]);
+      expect(alerts.createAlertFromDetectionRun).not.toHaveBeenCalled();
+      expect(prisma.detectionRun.create).not.toHaveBeenCalled();
+      const [{ where }] = prisma.detectionRun.findFirst.mock.calls[0];
+      expect(where).toMatchObject({
+        rule_id: 'rule-1',
+        tenant_id: T,
+        result: 'MATCHED',
+      });
+      const ageMs = Date.now() - where.executed_at.gte.getTime();
+      expect(ageMs).toBeGreaterThan(29 * 60_000);
+      expect(ageMs).toBeLessThan(31 * 60_000);
+    });
+
+    it('a rule without a cooldown never looks (every match alerts, as before)', async () => {
+      const { service, prisma } = build([matchRule()], {
+        recentMatch: { id: 'earlier' },
+      });
+      expect(await service.evaluateTenantRules(event())).toHaveLength(1);
+      expect(prisma.detectionRun.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('only checks the cooldown for events that actually match', async () => {
+      const { service, prisma } = build([cooling(30)]);
+      await service.evaluateTenantRules(
+        event({ resource_id: 'unrelated/repo' }),
+      );
+      expect(prisma.detectionRun.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('does not apply to running a rule over past events', async () => {
+      const built = build([], {
+        events: [event({ id: 'a' }), event({ id: 'b' })],
+        recentMatch: { id: 'earlier' },
+      });
+      built.prisma.detectionRule.findFirst = jest
+        .fn()
+        .mockResolvedValue({ ...cooling(30), detectionRuns: [] });
+      built.prisma.detectionRun.findMany = jest.fn().mockResolvedValue([]);
+      const r = await built.service.runRuleOnHistory(T, 'rule-1', {
+        raiseAlerts: true,
+      });
+      expect(r).toMatchObject({ matched: 2, alertsRaised: 2 });
+    });
+  });
+});

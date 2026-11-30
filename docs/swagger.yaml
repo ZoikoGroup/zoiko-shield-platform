@@ -44722,7 +44722,7 @@ paths:
                         enum: [event_class, event_category, event_activity, severity, actor_user_id, actor_email, source_ip, destination_ip, resource_id, resource_type, action, outcome]
                       operator:
                         type: string
-                        enum: [EQUALS, NOT_EQUALS, CONTAINS, IN]
+                        enum: [EQUALS, NOT_EQUALS, CONTAINS, IN, NOT_CONTAINS, NOT_IN]
                       value:
                         description: Text (up to 200 characters), or a list of text values when the operator is IN
                         oneOf:
@@ -44734,11 +44734,17 @@ paths:
                   type: integer
                   minimum: 2
                   maximum: 1000
-                  description: Alert only after this many matching events within windowMinutes. Give both or neither.
+                  description: Alert only after this many matching events within windowMinutes. Give both or neither. On an edit, null (for both) turns the rule back into a plain match.
                 windowMinutes:
                   type: integer
                   minimum: 1
                   maximum: 1440
+                cooldownMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                  nullable: true
+                  description: Single-event rules only. After the rule fires, stay quiet for this many minutes. On an edit, null removes it. Not allowed together with threshold.
       responses:
         '201':
           description: The created rule
@@ -44788,7 +44794,7 @@ paths:
                         enum: [event_class, event_category, event_activity, severity, actor_user_id, actor_email, source_ip, destination_ip, resource_id, resource_type, action, outcome]
                       operator:
                         type: string
-                        enum: [EQUALS, NOT_EQUALS, CONTAINS, IN]
+                        enum: [EQUALS, NOT_EQUALS, CONTAINS, IN, NOT_CONTAINS, NOT_IN]
                       value:
                         description: Text (up to 200 characters), or a list of text values when the operator is IN
                         oneOf:
@@ -44873,7 +44879,7 @@ paths:
                         enum: [event_class, event_category, event_activity, severity, actor_user_id, actor_email, source_ip, destination_ip, resource_id, resource_type, action, outcome]
                       operator:
                         type: string
-                        enum: [EQUALS, NOT_EQUALS, CONTAINS, IN]
+                        enum: [EQUALS, NOT_EQUALS, CONTAINS, IN, NOT_CONTAINS, NOT_IN]
                       value:
                         description: Text (up to 200 characters), or a list of text values when the operator is IN
                         oneOf:
@@ -44885,11 +44891,17 @@ paths:
                   type: integer
                   minimum: 2
                   maximum: 1000
-                  description: Alert only after this many matching events within windowMinutes. Give both or neither.
+                  description: Alert only after this many matching events within windowMinutes. Give both or neither. On an edit, null (for both) turns the rule back into a plain match.
                 windowMinutes:
                   type: integer
                   minimum: 1
                   maximum: 1440
+                cooldownMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+                  nullable: true
+                  description: Single-event rules only. After the rule fires, stay quiet for this many minutes. On an edit, null removes it. Not allowed together with threshold.
       responses:
         '200':
           description: The updated rule
