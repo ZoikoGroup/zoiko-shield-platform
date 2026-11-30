@@ -77,6 +77,7 @@ export default function IncidentActions({
 }) {
   const [me, setMe] = useState<SessionContext | null>(null);
   const [members, setMembers] = useState<TenantMember[]>([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
   const [notes, setNotes] = useState<Note[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -102,6 +103,7 @@ export default function IncidentActions({
         backend.get(`${base}/quality-reviews`),
       ]);
       setMembers(asList<TenantMember>(m).filter((x) => x.status === "ACTIVE"));
+      setMembersLoaded(true);
       setNotes(asList<Note>(n));
       setReviews(asList<Review>(r));
       setLoadError(null);
@@ -142,6 +144,10 @@ export default function IncidentActions({
   const next = NEXT_STATES[incident.status] ?? [];
   const pending = reviews.find((r) => r.status === "PENDING");
   const closing = toState === "CLOSED";
+  const needsSecondPerson = incident.severity === "HIGH" || incident.severity === "CRITICAL";
+  // Only claim "nobody else can approve" once the member list actually loaded.
+  const soleMember = membersLoaded && members.length < 2;
+  const blockedForReview = closing && needsSecondPerson && soleMember;
 
   return (
     <div className="space-y-4 text-xs" aria-label="Incident actions">
@@ -187,6 +193,18 @@ export default function IncidentActions({
           <p className="text-slate-400">This incident is closed.</p>
         ) : (
           <>
+            <button
+              type="button"
+              disabled={busy !== null}
+              className={BTN}
+              onClick={() => {
+                setToState("CLOSED");
+                setDisposition("FALSE_POSITIVE");
+                setReason((r) => r || "False positive: ");
+              }}
+            >
+              Close as false positive
+            </button>
             <select aria-label="Move to" value={toState} onChange={(e) => setToState(e.target.value)} className={FIELD}>
               <option value="">Move to…</option>
               {next.map((s) => (
@@ -216,7 +234,7 @@ export default function IncidentActions({
                 )}
                 <button
                   type="button"
-                  disabled={busy !== null || reason.trim().length === 0}
+                  disabled={busy !== null || reason.trim().length === 0 || blockedForReview}
                   className={PRIMARY}
                   onClick={() =>
                     act(
@@ -238,10 +256,17 @@ export default function IncidentActions({
                 >
                   {busy === "move" ? "Moving…" : `Move to ${label(toState)}`}
                 </button>
-                {closing && (incident.severity === "HIGH" || incident.severity === "CRITICAL") && (
+                {closing && needsSecondPerson && !soleMember && (
                   <p className="text-slate-500">
                     Closing a {label(incident.severity).toLowerCase()}-severity incident needs approval from a
                     different member. Submitting asks for that review.
+                  </p>
+                )}
+                {blockedForReview && (
+                  <p role="note" className="rounded-lg border border-amber-500/40 bg-[#1a1408] p-2 text-amber-200">
+                    You’re the only active member, and closing a {label(incident.severity).toLowerCase()}-severity
+                    incident needs approval from someone else. Invite a member under Settings → Members, then
+                    submit this again. Nothing has been requested yet.
                   </p>
                 )}
               </>

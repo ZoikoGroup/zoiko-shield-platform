@@ -175,3 +175,73 @@ describe("IncidentActions", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/Could not load incident actions: boom/);
   });
 });
+
+describe("IncidentActions: closing shortcut and the second-member rule", () => {
+  const only = (id: string) => serve({ members: [member(id)] });
+
+  it("'Close as false positive' preselects the close, the category and a reason to finish", async () => {
+    render(<IncidentActions incident={incident({ severity: "LOW" })} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByText("Close as false positive"));
+    expect((screen.getByLabelText("Move to") as HTMLSelectElement).value).toBe("CLOSED");
+    expect((screen.getByLabelText("Reason category") as HTMLSelectElement).value).toBe("FALSE_POSITIVE");
+    const reason = screen.getByLabelText("Reason") as HTMLTextAreaElement;
+    expect(reason.value).toBe("False positive: ");
+    fireEvent.change(reason, { target: { value: "False positive: my own test push" } });
+    fireEvent.click(screen.getByText("Move to Closed"));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/v1/cases/case-1/transition", {
+        toState: "CLOSED",
+        reason: "False positive: my own test push",
+        disposition: "FALSE_POSITIVE",
+      }),
+    );
+  });
+
+  it("does not overwrite a reason that was already typed", async () => {
+    render(<IncidentActions incident={incident({ severity: "LOW" })} onChanged={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("Move to"), { target: { value: "TRIAGED" } });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "already written" } });
+    fireEvent.click(screen.getByText("Close as false positive"));
+    expect((screen.getByLabelText("Reason") as HTMLTextAreaElement).value).toBe("already written");
+  });
+
+  it("tells a sole member up front that nobody can approve a High closure, and sends nothing", async () => {
+    only(ME);
+    render(<IncidentActions incident={incident({ severity: "HIGH" })} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByText("Close as false positive"));
+    expect((await screen.findByRole("note")).textContent).toMatch(/only active member.*Settings → Members.*Nothing has been requested/);
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "False positive: test" } });
+    expect(screen.getByText("Move to Closed").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByText("Move to Closed"));
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("does not block a sole member from closing a Low incident (no review is needed)", async () => {
+    only(ME);
+    render(<IncidentActions incident={incident({ severity: "LOW" })} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByText("Close as false positive"));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "False positive: test" } });
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByText("Move to Closed").hasAttribute("disabled")).toBe(false);
+  });
+
+  it("does not claim 'only member' when the member list could not be loaded", async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path.endsWith("/members")) throw new Error("members unavailable");
+      return [];
+    });
+    render(<IncidentActions incident={incident({ severity: "HIGH" })} onChanged={() => {}} />);
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Move to"), { target: { value: "CLOSED" } });
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("with a second member it just explains the review", async () => {
+    render(<IncidentActions incident={incident({ severity: "HIGH" })} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByText("Close as false positive"));
+    await screen.findByText("You (Tenant Owner)");
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByText(/needs approval from a\s+different member/)).toBeTruthy();
+  });
+});
+
