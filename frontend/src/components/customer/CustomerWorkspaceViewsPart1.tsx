@@ -1,6 +1,8 @@
 "use client";
 
 import AlertRulesPanel from "./AlertRulesPanel";
+import IncidentActions from "./IncidentActions";
+import ProposeActionForm from "./ProposeActionForm";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, Search, X } from "lucide-react";
@@ -409,12 +411,16 @@ async function loadPendingProposals(): Promise<{ proposals: ResponseProposal[]; 
 function ProposalCard({
   proposal,
   caseTitle,
+  currentUserId,
   onDecided,
 }: {
   proposal: ResponseProposal;
   caseTitle?: string;
+  /** The signed-in user, so a proposer is not offered an approval the server would refuse. */
+  currentUserId?: string;
   onDecided: (message: string) => void;
 }) {
+  const ownProposal = Boolean(currentUserId) && proposal.requested_by === currentUserId;
   const [mode, setMode] = useState<"approve" | "reject" | null>(null);
   const [text, setText] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -536,13 +542,22 @@ function ProposalCard({
           </div>
         </form>
       ) : (
-        <div className="flex gap-2 pt-1">
-          <button type="button" onClick={() => setMode("approve")} className={`${BTN_PRIMARY} flex-1`}>
-            Review &amp; approve
-          </button>
-          <button type="button" onClick={() => setMode("reject")} className={`${BTN_SECONDARY} flex-1`}>
-            Reject
-          </button>
+        <div className="space-y-1.5 pt-1">
+          {ownProposal && (
+            <p className="text-[11px] text-slate-400">
+              You proposed this, so another member has to approve it. You can withdraw it by rejecting it.
+            </p>
+          )}
+          <div className="flex gap-2">
+            {!ownProposal && (
+              <button type="button" onClick={() => setMode("approve")} className={`${BTN_PRIMARY} flex-1`}>
+                Review &amp; approve
+              </button>
+            )}
+            <button type="button" onClick={() => setMode("reject")} className={`${BTN_SECONDARY} flex-1`}>
+              {ownProposal ? "Withdraw" : "Reject"}
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -925,6 +940,7 @@ export function CustomerThreatsIncidentsSection() {
   const alerts = useBackend(() => customerApi.alerts(100));
   const report = useBackend(() => customerApi.securityReport());
   const pending = useBackend(() => loadPendingProposals());
+  const session = useBackend(() => customerApi.session());
 
   const caseRows = useMemo(() => cases.data ?? [], [cases.data]);
   const alertRows = alerts.data ?? [];
@@ -1384,9 +1400,21 @@ export function CustomerThreatsIncidentsSection() {
                     <p className="text-[11px] text-slate-400">No response actions are awaiting approval for this incident.</p>
                   )}
                   {selectedPending.map((p) => (
-                    <ProposalCard key={p.id} proposal={p} onDecided={afterDecision} />
+                    <ProposalCard key={p.id} proposal={p} currentUserId={session.data?.id} onDecided={afterDecision} />
                   ))}
+                  <ProposeActionForm incident={selectedCase} onProposed={afterDecision} />
                 </div>
+
+                <IncidentActions
+                  incident={selectedCase}
+                  onChanged={(message) => {
+                    setBanner(message);
+                    cases.reload();
+                    // Closing an incident closes the alerts escalated into it.
+                    alerts.reload();
+                    report.reload();
+                  }}
+                />
 
                 <div className="space-y-1.5 text-xs">
                   <div className="font-bold text-white">Latest activity</div>
@@ -2262,6 +2290,7 @@ export function CustomerDetectionResponseSection() {
   const alerts = useBackend(() => customerApi.alerts(100));
   const runs = useBackend(async () => asList<PlaybookRun>(await backend.get("/api/v1/playbooks/runs")));
   const pending = useBackend(() => loadPendingProposals());
+  const session = useBackend(() => customerApi.session());
 
   const defs = definitions.data ?? [];
   const openAlerts = (alerts.data ?? []).filter(isOpenAlert);
@@ -2484,6 +2513,7 @@ export function CustomerDetectionResponseSection() {
                   key={p.id}
                   proposal={p}
                   caseTitle={caseTitle(p.case_id)}
+                  currentUserId={session.data?.id}
                   onDecided={(message) => {
                     setBanner(message);
                     pending.reload();
