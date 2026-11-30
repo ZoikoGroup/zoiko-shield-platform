@@ -14,6 +14,7 @@ vi.mock("@/lib/backend", () => ({
 }));
 
 import AlertRulesPanel, {
+  TEMPLATES,
   conditionsForApi,
   describeRule,
   draftFromRule,
@@ -304,3 +305,153 @@ describe("AlertRulesPanel: run on past events", () => {
     expect(screen.queryByText("Run on past events")).toBeNull();
   });
 });
+
+describe("exclusions, cooldown and templates", () => {
+  const base = () => ({ ...emptyDraft(), name: "My rule", conditions: [{ field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" }] });
+
+  it("sends an exception with its NOT_ operator, and a list as a list", () => {
+    const d = { ...base(), exceptions: [
+      { field: "resource_id", operator: "CONTAINS", value: " test " },
+      { field: "actor_user_id", operator: "IN", value: "bot, ci ," },
+      { field: "outcome", operator: "EQUALS", value: "FAILURE" },
+    ] };
+    expect(conditionsForApi(d)).toEqual([
+      { field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" },
+      { field: "resource_id", operator: "NOT_CONTAINS", value: "test" },
+      { field: "actor_user_id", operator: "NOT_IN", value: ["bot", "ci"] },
+      { field: "outcome", operator: "NOT_EQUALS", value: "FAILURE" },
+    ]);
+  });
+
+  it("puts a saved NOT_ condition back under 'except' when the rule is edited", () => {
+    const d = draftFromRule(
+      rule({
+        conditions: [
+          { field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" },
+          { field: "resource_id", operator: "NOT_IN", value: ["a/b", "c/d"] },
+        ],
+        cooldownMinutes: 45,
+      }) as any,
+    );
+    expect(d.conditions).toEqual([{ field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" }]);
+    expect(d.exceptions).toEqual([{ field: "resource_id", operator: "IN", value: "a/b, c/d" }]);
+    expect(d).toMatchObject({ useCooldown: true, cooldown: "45", useThreshold: false });
+    expect(conditionsForApi(d)).toEqual(rule({ conditions: [
+      { field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" },
+      { field: "resource_id", operator: "NOT_IN", value: ["a/b", "c/d"] },
+    ] }).conditions);
+  });
+
+  it("a rule made only of exceptions is refused: it would match everything", () => {
+    expect(problemWith({ ...base(), conditions: [], exceptions: [{ field: "resource_id", operator: "EQUALS", value: "x" }] })).toMatch(/only exceptions/);
+    expect(problemWith({ ...base(), exceptions: [{ field: "resource_id", operator: "EQUALS", value: " " }] })).toMatch(/needs a value/);
+  });
+
+  it("checks the quiet period, and ignores it when a threshold is on", () => {
+    expect(problemWith({ ...base(), useCooldown: true, cooldown: "0" })).toMatch(/between 1 and 1440/);
+    expect(problemWith({ ...base(), useCooldown: true, cooldown: "1441" })).toMatch(/between 1 and 1440/);
+    expect(problemWith({ ...base(), useCooldown: true, cooldown: "abc" })).toMatch(/between 1 and 1440/);
+    expect(problemWith({ ...base(), useCooldown: true, cooldown: "30" })).toBeNull();
+    expect(problemWith({ ...base(), useThreshold: true, useCooldown: true, cooldown: "abc" })).toBeNull();
+  });
+
+  it("includes the cooldown on a new rule, and never sends it alongside a threshold", () => {
+    expect(payloadFromDraft({ ...base(), useCooldown: true, cooldown: "30" })).toMatchObject({ cooldownMinutes: 30 });
+    const both = payloadFromDraft({ ...base(), useThreshold: true, threshold: "5", windowMinutes: "10", useCooldown: true });
+    expect(both).toMatchObject({ threshold: 5, windowMinutes: 10 });
+    expect(both).not.toHaveProperty("cooldownMinutes");
+  });
+
+  it("an EDIT sends explicit nulls for what was switched off, so a threshold or cooldown can be removed", () => {
+    const off = payloadFromDraft(base(), true);
+    expect(off).toMatchObject({ threshold: null, windowMinutes: null, cooldownMinutes: null });
+    // creating sends none of that
+    const created = payloadFromDraft(base(), false);
+    expect(created).not.toHaveProperty("threshold");
+    expect(created).not.toHaveProperty("cooldownMinutes");
+    // switching a cooldown on while editing sends the number, not null
+    expect(payloadFromDraft({ ...base(), useCooldown: true, cooldown: "15" }, true)).toMatchObject({ cooldownMinutes: 15, threshold: null });
+  });
+
+  it("describes exceptions and the quiet period in words", () => {
+    expect(
+      describeRule({
+        conditions: [
+          { field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" },
+          { field: "resource_id", operator: "NOT_CONTAINS", value: "test" },
+        ],
+        threshold: null,
+        windowMinutes: null,
+        cooldownMinutes: 30,
+      }),
+    ).toBe("Every time Activity is GIT_PUSH, except Resource does not contain test (at most once every 30 min)");
+  });
+
+  it("every template produces a draft that is valid once its blanks are filled in", () => {
+    for (const tpl of TEMPLATES) {
+      const d = { ...emptyDraft(), ...tpl.make() };
+      expect(d.name.length).toBeGreaterThan(2);
+      const filled = { ...d, conditions: d.conditions.map((c) => ({ ...c, value: c.value || "x" })) };
+      expect(problemWith(filled), tpl.id).toBeNull();
+    }
+  });
+
+  it("'Pushes, except test repositories' fills in the whole form", async () => {
+    get.mockResolvedValue([]);
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("+ New alert rule"));
+    fireEvent.click(screen.getByText("Pushes, except test repositories"));
+    expect((screen.getByLabelText("Rule name") as HTMLInputElement).value).toBe("Push (not a test repository)");
+    expect((screen.getByLabelText("Condition 1 value") as HTMLInputElement).value).toBe("GIT_PUSH");
+    expect((screen.getByLabelText("Exception 1 value") as HTMLInputElement).value).toBe("test");
+    expect((screen.getByLabelText("Quiet period in minutes") as HTMLInputElement).value).toBe("30");
+  });
+
+  it("creates a rule with an exception and a cooldown from the form", async () => {
+    get.mockResolvedValue([]);
+    post.mockResolvedValue({});
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("+ New alert rule"));
+    fireEvent.change(screen.getByLabelText("Rule name"), { target: { value: "Real pushes" } });
+    fireEvent.change(screen.getByLabelText("Condition 1 value"), { target: { value: "GIT_PUSH" } });
+    fireEvent.click(screen.getByText("+ Add an exception"));
+    fireEvent.change(screen.getByLabelText("Exception 1 operator"), { target: { value: "CONTAINS" } });
+    fireEvent.change(screen.getByLabelText("Exception 1 value"), { target: { value: "test" } });
+    fireEvent.click(screen.getByLabelText(/don’t alert again for a while/));
+    fireEvent.click(screen.getByText("Create rule"));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/v1/alert-rules", {
+        name: "Real pushes",
+        severity: "HIGH",
+        conditions: [
+          { field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" },
+          { field: "resource_id", operator: "NOT_CONTAINS", value: "test" },
+        ],
+        cooldownMinutes: 30,
+      }),
+    );
+  });
+
+  it("removing a threshold while editing really sends the null", async () => {
+    get.mockResolvedValue([rule({ threshold: 5, windowMinutes: 10 })]);
+    patch.mockResolvedValue({});
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Edit"));
+    fireEvent.click(screen.getByLabelText("Only alert when it happens several times"));
+    fireEvent.click(screen.getByText("Save changes"));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/v1/alert-rules/r1", expect.objectContaining({ threshold: null, windowMinutes: null, cooldownMinutes: null })),
+    );
+  });
+
+  it("hides the quiet-period control while a threshold is on, and offers no templates when editing", async () => {
+    get.mockResolvedValue([rule()]);
+    render(<AlertRulesPanel />);
+    fireEvent.click(await screen.findByText("Edit"));
+    expect(screen.queryByText("Start from:")).toBeNull();
+    expect(screen.getByLabelText(/don’t alert again for a while/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Only alert when it happens several times"));
+    expect(screen.queryByLabelText(/don’t alert again for a while/)).toBeNull();
+  });
+});
+

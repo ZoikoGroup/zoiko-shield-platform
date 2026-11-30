@@ -27,10 +27,25 @@ export const FIELDS: ReadonlyArray<{ value: string; label: string }> = [
 
 export const OPERATORS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "EQUALS", label: "is" },
-  { value: "NOT_EQUALS", label: "is not" },
   { value: "CONTAINS", label: "contains" },
   { value: "IN", label: "is one of (comma separated)" },
 ];
+
+/** What each "except when" choice is stored as. A saved NOT_* condition maps back the other way. */
+export const NEGATION: Readonly<Record<string, string>> = {
+  EQUALS: "NOT_EQUALS",
+  CONTAINS: "NOT_CONTAINS",
+  IN: "NOT_IN",
+};
+const UNNEGATED: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(NEGATION).map(([k, v]) => [v, k]));
+const OPERATOR_LABELS: Record<string, string> = {
+  EQUALS: "is",
+  NOT_EQUALS: "is not",
+  CONTAINS: "contains",
+  NOT_CONTAINS: "does not contain",
+  IN: "is one of",
+  NOT_IN: "is not one of",
+};
 
 export const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
 const MAX_CONDITIONS = 10;
@@ -50,91 +65,161 @@ export interface AlertRule {
   conditions: Condition[];
   threshold: number | null;
   windowMinutes: number | null;
+  cooldownMinutes?: number | null;
 }
+
+type DraftCondition = { field: string; operator: string; value: string };
 
 export interface Draft {
   name: string;
   severity: string;
-  conditions: Array<{ field: string; operator: string; value: string }>;
+  /** Every one of these must match. */
+  conditions: DraftCondition[];
+  /** An event matching any of these is ignored. Stored with the operator's positive form. */
+  exceptions: DraftCondition[];
   useThreshold: boolean;
   threshold: string;
   windowMinutes: string;
+  useCooldown: boolean;
+  cooldown: string;
 }
 
 export const emptyDraft = (): Draft => ({
   name: "",
   severity: "HIGH",
   conditions: [{ field: "event_activity", operator: "EQUALS", value: "" }],
+  exceptions: [],
   useThreshold: false,
   threshold: "5",
   windowMinutes: "10",
+  useCooldown: false,
+  cooldown: "30",
 });
 
+const asText = (v: string | string[]) => (Array.isArray(v) ? v.join(", ") : String(v ?? ""));
+
 export function draftFromRule(rule: AlertRule): Draft {
+  const include: DraftCondition[] = [];
+  const except: DraftCondition[] = [];
+  for (const c of rule.conditions) {
+    const positive = UNNEGATED[c.operator];
+    if (positive) except.push({ field: c.field, operator: positive, value: asText(c.value) });
+    else include.push({ field: c.field, operator: c.operator, value: asText(c.value) });
+  }
   return {
     name: rule.name,
     severity: rule.severity,
-    conditions: rule.conditions.map((c) => ({
-      field: c.field,
-      operator: c.operator,
-      value: Array.isArray(c.value) ? c.value.join(", ") : String(c.value ?? ""),
-    })),
+    conditions: include,
+    exceptions: except,
     useThreshold: rule.threshold !== null,
     threshold: String(rule.threshold ?? 5),
     windowMinutes: String(rule.windowMinutes ?? 10),
+    useCooldown: Boolean(rule.cooldownMinutes),
+    cooldown: String(rule.cooldownMinutes ?? 30),
   };
 }
 
-/** What the person typed, as the API wants it: IN becomes a list, blanks are dropped. */
+/** Starting points for a new rule. They only fill in the form; nothing is saved until it is submitted. */
+export const TEMPLATES: ReadonlyArray<{ id: string; label: string; make: () => Partial<Draft> }> = [
+  {
+    id: "push-repos",
+    label: "Pushes to specific repositories",
+    make: () => ({
+      name: "Push to a watched repository",
+      conditions: [
+        { field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" },
+        { field: "resource_id", operator: "IN", value: "" },
+      ],
+    }),
+  },
+  {
+    id: "push-not-test",
+    label: "Pushes, except test repositories",
+    make: () => ({
+      name: "Push (not a test repository)",
+      conditions: [{ field: "event_activity", operator: "EQUALS", value: "GIT_PUSH" }],
+      exceptions: [{ field: "resource_id", operator: "CONTAINS", value: "test" }],
+      useCooldown: true,
+      cooldown: "30",
+    }),
+  },
+  {
+    id: "failed",
+    label: "Anything that failed",
+    make: () => ({ name: "Failed activity", conditions: [{ field: "outcome", operator: "EQUALS", value: "FAILURE" }] }),
+  },
+  {
+    id: "person",
+    label: "Activity by a specific person",
+    make: () => ({ name: "Activity by a specific person", conditions: [{ field: "actor_user_id", operator: "EQUALS", value: "" }] }),
+  },
+];
+
+/** What the person typed, as the API wants it: IN becomes a list, blanks are dropped, exceptions use their NOT_ form. */
 export function conditionsForApi(draft: Draft): Condition[] {
-  return draft.conditions.map((c) => ({
-    field: c.field,
-    operator: c.operator,
-    value:
-      c.operator === "IN"
-        ? c.value.split(",").map((v) => v.trim()).filter(Boolean)
-        : c.value.trim(),
-  }));
+  const convert = (c: DraftCondition, negate: boolean): Condition => {
+    const operator = negate ? NEGATION[c.operator] : c.operator;
+    const list = c.operator === "IN";
+    return {
+      field: c.field,
+      operator,
+      value: list ? c.value.split(",").map((v) => v.trim()).filter(Boolean) : c.value.trim(),
+    };
+  };
+  return [...draft.conditions.map((c) => convert(c, false)), ...draft.exceptions.map((c) => convert(c, true))];
 }
+
+const isBlank = (c: Condition) => (Array.isArray(c.value) ? c.value.length === 0 : c.value === "");
 
 /** The first thing wrong with a draft, in plain words, or null when it can be saved. */
 export function problemWith(draft: Draft, needName = true): string | null {
   if (needName && draft.name.trim().length < 3) return "Give the rule a name (at least 3 characters).";
-  if (draft.conditions.length === 0) return "Add at least one condition.";
-  for (const c of conditionsForApi(draft)) {
-    const empty = Array.isArray(c.value) ? c.value.length === 0 : c.value === "";
-    if (empty) return "Every condition needs a value.";
-  }
+  if (draft.conditions.length === 0) return "Add at least one condition. A rule with only exceptions would match everything.";
+  if (conditionsForApi(draft).some(isBlank)) return "Every condition needs a value.";
   if (draft.useThreshold) {
     const t = Number(draft.threshold);
     const w = Number(draft.windowMinutes);
     if (!Number.isInteger(t) || t < 2 || t > 1000) return "The number of events must be between 2 and 1000.";
     if (!Number.isInteger(w) || w < 1 || w > 1440) return "The time window must be between 1 and 1440 minutes.";
+  } else if (draft.useCooldown) {
+    const c = Number(draft.cooldown);
+    if (!Number.isInteger(c) || c < 1 || c > 1440) return "The quiet period must be between 1 and 1440 minutes.";
   }
   return null;
 }
 
-export function payloadFromDraft(draft: Draft) {
+/**
+ * `editing` sends explicit nulls for what is switched off, because an edit keeps whatever
+ * it does not mention: without them a threshold or cooldown could never be removed.
+ */
+export function payloadFromDraft(draft: Draft, editing = false) {
+  const cooldown = draft.useCooldown && !draft.useThreshold ? Number(draft.cooldown) : undefined;
   return {
     name: draft.name.trim(),
     severity: draft.severity,
     conditions: conditionsForApi(draft),
     ...(draft.useThreshold
       ? { threshold: Number(draft.threshold), windowMinutes: Number(draft.windowMinutes) }
-      : {}),
+      : editing
+        ? { threshold: null, windowMinutes: null }
+        : {}),
+    ...(cooldown !== undefined ? { cooldownMinutes: cooldown } : editing ? { cooldownMinutes: null } : {}),
   };
 }
 
-/** One line a person can read: "Activity is GIT_PUSH and Resource contains payments". */
-export function describeRule(rule: Pick<AlertRule, "conditions" | "threshold" | "windowMinutes">): string {
+/** One line a person can read: "Activity is GIT_PUSH, except Resource contains test". */
+export function describeRule(
+  rule: Pick<AlertRule, "conditions" | "threshold" | "windowMinutes"> & { cooldownMinutes?: number | null },
+): string {
   const label = (f: string) => (FIELDS.find((x) => x.value === f)?.label ?? f).replace(/ \(.*\)$/, "");
-  const op = (o: string) => (OPERATORS.find((x) => x.value === o)?.label ?? o).replace(/ \(.*\)$/, "");
-  const text = rule.conditions
-    .map((c) => `${label(c.field)} ${op(c.operator)} ${Array.isArray(c.value) ? c.value.join(" / ") : c.value}`)
-    .join(" and ");
-  return rule.threshold
-    ? `${rule.threshold}+ times in ${rule.windowMinutes} min when ${text}`
-    : `Every time ${text}`;
+  const part = (c: Condition) =>
+    `${label(c.field)} ${OPERATOR_LABELS[c.operator] ?? c.operator} ${Array.isArray(c.value) ? c.value.join(" / ") : c.value}`;
+  const include = rule.conditions.filter((c) => !UNNEGATED[c.operator]).map(part).join(" and ");
+  const except = rule.conditions.filter((c) => UNNEGATED[c.operator]).map(part).join(" or ");
+  const text = except ? `${include}, except ${except}` : include;
+  if (rule.threshold) return `${rule.threshold}+ times in ${rule.windowMinutes} min when ${text}`;
+  const quiet = rule.cooldownMinutes ? ` (at most once every ${rule.cooldownMinutes} min)` : "";
+  return `Every time ${text}${quiet}`;
 }
 
 interface PreviewResult {
@@ -181,8 +266,51 @@ function RuleForm({
     setPreview(null);
     setDraft({ ...draft, ...patch });
   };
-  const setCondition = (i: number, patch: Partial<Draft["conditions"][number]>) =>
-    change({ conditions: draft.conditions.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  type Group = "conditions" | "exceptions";
+  const setCondition = (group: Group, i: number, patch: Partial<DraftCondition>) =>
+    change({ [group]: draft[group].map((c, j) => (j === i ? { ...c, ...patch } : c)) } as Partial<Draft>);
+  const removeCondition = (group: Group, i: number) =>
+    change({ [group]: draft[group].filter((_, j) => j !== i) } as Partial<Draft>);
+  const addCondition = (group: Group) =>
+    change({
+      [group]: [...draft[group], { field: group === "conditions" ? "outcome" : "resource_id", operator: "EQUALS", value: "" }],
+    } as Partial<Draft>);
+
+  /** One editable condition. Conditions and exceptions look the same; only the heading and what they mean differ. */
+  const row = (group: Group, c: DraftCondition, i: number) => {
+    const name = group === "conditions" ? "Condition" : "Exception";
+    return (
+      <div key={`${group}-${i}`} className="flex flex-wrap gap-2">
+        <select aria-label={`${name} ${i + 1} field`} value={c.field} onChange={(e) => setCondition(group, i, { field: e.target.value })} className={SELECT}>
+          {FIELDS.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <select aria-label={`${name} ${i + 1} operator`} value={c.operator} onChange={(e) => setCondition(group, i, { operator: e.target.value })} className={SELECT}>
+          {OPERATORS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label={`${name} ${i + 1} value`}
+          placeholder={c.operator === "IN" ? "alice, bob" : "value"}
+          maxLength={c.operator === "IN" ? 2000 : 200}
+          value={c.value}
+          onChange={(e) => setCondition(group, i, { value: e.target.value })}
+          className={`${INPUT} flex-1 min-w-[10rem]`}
+        />
+        {(group === "exceptions" || draft.conditions.length > 1) && (
+          <button type="button" aria-label={`Remove ${name.toLowerCase()} ${i + 1}`} onClick={() => removeCondition(group, i)} className={BTN}>
+            ✕
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const test = async () => {
     const problem = problemWith(draft, false);
@@ -209,7 +337,7 @@ function RuleForm({
     setBusy("save");
     setError(null);
     try {
-      if (editing) await backend.patch(`/api/v1/alert-rules/${editing.id}`, payloadFromDraft(draft));
+      if (editing) await backend.patch(`/api/v1/alert-rules/${editing.id}`, payloadFromDraft(draft, true));
       else await backend.post("/api/v1/alert-rules", payloadFromDraft(draft));
       onSaved();
     } catch (e) {
@@ -221,6 +349,25 @@ function RuleForm({
 
   return (
     <div className="rounded-xl border border-slate-700/80 bg-[#07101e] p-4 space-y-3 text-xs">
+      {!editing && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-slate-400">Start from:</span>
+          {TEMPLATES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setPreview(null);
+                setError(null);
+                setDraft({ ...emptyDraft(), ...t.make() });
+              }}
+              className={BTN}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <input
           aria-label="Rule name"
@@ -241,53 +388,44 @@ function RuleForm({
 
       <div className="space-y-2">
         <div className="text-slate-400">Raise an alert when an event matches all of these:</div>
-        {draft.conditions.map((c, i) => (
-          <div key={i} className="flex flex-wrap gap-2">
-            <select aria-label={`Condition ${i + 1} field`} value={c.field} onChange={(e) => setCondition(i, { field: e.target.value })} className={SELECT}>
-              {FIELDS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-            <select aria-label={`Condition ${i + 1} operator`} value={c.operator} onChange={(e) => setCondition(i, { operator: e.target.value })} className={SELECT}>
-              {OPERATORS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <input
-              aria-label={`Condition ${i + 1} value`}
-              placeholder={c.operator === "IN" ? "alice, bob" : "value"}
-              maxLength={c.operator === "IN" ? 2000 : 200}
-              value={c.value}
-              onChange={(e) => setCondition(i, { value: e.target.value })}
-              className={`${INPUT} flex-1 min-w-[10rem]`}
-            />
-            {draft.conditions.length > 1 && (
-              <button type="button" aria-label={`Remove condition ${i + 1}`} onClick={() => change({ conditions: draft.conditions.filter((_, j) => j !== i) })} className={BTN}>
-                ✕
-              </button>
-            )}
-          </div>
-        ))}
+        {draft.conditions.map((c, i) => row("conditions", c, i))}
         {draft.conditions.length < MAX_CONDITIONS && (
-          <button
-            type="button"
-            onClick={() => change({ conditions: [...draft.conditions, { field: "outcome", operator: "EQUALS", value: "" }] })}
-            className={BTN}
-          >
+          <button type="button" onClick={() => addCondition("conditions")} className={BTN}>
             + Add condition
           </button>
         )}
         <p className="text-slate-500">Matching ignores upper/lower case.</p>
       </div>
 
+      <div className="space-y-2">
+        <div className="text-slate-400">Except when the event matches any of these (it is then ignored):</div>
+        {draft.exceptions.map((c, i) => row("exceptions", c, i))}
+        {draft.conditions.length + draft.exceptions.length < MAX_CONDITIONS && (
+          <button type="button" onClick={() => addCondition("exceptions")} className={BTN}>
+            + Add an exception
+          </button>
+        )}
+      </div>
+
       <label className="flex items-center gap-2 text-slate-300">
         <input type="checkbox" checked={draft.useThreshold} onChange={(e) => change({ useThreshold: e.target.checked })} />
         Only alert when it happens several times
       </label>
+      {!draft.useThreshold && (
+        <>
+          <label className="flex items-center gap-2 text-slate-300">
+            <input type="checkbox" checked={draft.useCooldown} onChange={(e) => change({ useCooldown: e.target.checked })} />
+            After it fires, don’t alert again for a while
+          </label>
+          {draft.useCooldown && (
+            <div className="flex flex-wrap items-center gap-2 text-slate-300">
+              Stay quiet for
+              <input aria-label="Quiet period in minutes" inputMode="numeric" value={draft.cooldown} onChange={(e) => change({ cooldown: e.target.value })} className={`${INPUT} w-20`} />
+              minutes after each alert, so one busy source doesn’t create an incident per event
+            </div>
+          )}
+        </>
+      )}
       {draft.useThreshold && (
         <div className="flex flex-wrap items-center gap-2 text-slate-300">
           Alert after
