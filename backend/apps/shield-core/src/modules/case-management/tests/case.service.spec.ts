@@ -552,6 +552,38 @@ describe('CaseService', () => {
     expect(qualityReviewMock.request).not.toHaveBeenCalled();
   });
 
+  it('waives the quality review when the actor is a tenant owner, and records it', async () => {
+    const TENANT = '11111111-1111-4111-8111-111111111111';
+    const OWNER = '22222222-2222-4222-8222-222222222222';
+    caseRepoMock.findByTenantAndId.mockResolvedValue({
+      id: 'case-1',
+      tenant_id: TENANT,
+      environment_id: 'env-1',
+      region: 'us',
+      severity: 'HIGH',
+      status: 'INVESTIGATING',
+    });
+    qualityReviewMock.requiresReview.mockReturnValue('CLOSURE_REVIEW');
+    qualityReviewMock.hasApproval.mockResolvedValue(false);
+    prismaMock.$queryRawUnsafe.mockResolvedValue([{ count: BigInt(1) }]);
+
+    const transition = await service.transition({
+      tenantId: TENANT,
+      caseId: 'case-1',
+      toState: 'CLOSED',
+      actorId: OWNER,
+      reason: 'closing out',
+    });
+
+    expect(transition.id).toBe('transition-1');
+    expect(qualityReviewMock.request).not.toHaveBeenCalled();
+    expect(prismaMock.caseTransition.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        reason: 'closing out [tenant owner: CLOSURE_REVIEW waived]',
+      }),
+    });
+  });
+
   it('re-checks an overdue RUNNING clock when the clock is read', async () => {
     caseRepoMock.findByTenantAndId.mockResolvedValue({
       id: 'case-1',

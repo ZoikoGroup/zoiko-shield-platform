@@ -21,7 +21,7 @@ const member = (principalId: string, name = "Tenant Owner") =>
 
 function serve(over: { members?: unknown[]; notes?: unknown[]; reviews?: unknown[] } = {}) {
   get.mockImplementation(async (path: string) => {
-    if (path.endsWith("/members")) return over.members ?? [member(ME), member(OTHER, "Analyst")];
+    if (path.endsWith("/members")) return over.members ?? [member(ME, "Analyst"), member(OTHER, "Analyst")];
     if (path.endsWith("/notes")) return over.notes ?? [];
     if (path.endsWith("/quality-reviews")) return over.reviews ?? [];
     throw new Error(`unexpected GET ${path}`);
@@ -57,7 +57,7 @@ describe("IncidentActions", () => {
   it("assigns the incident to a chosen member", async () => {
     const onChanged = vi.fn();
     render(<IncidentActions incident={incident()} onChanged={onChanged} />);
-    await screen.findByText("You (Tenant Owner)");
+    await screen.findByText("You (Analyst)");
     expect(screen.getByText("Assign").hasAttribute("disabled")).toBe(true);
     fireEvent.change(screen.getByLabelText("Assign to"), { target: { value: OTHER } });
     fireEvent.click(screen.getByText("Assign"));
@@ -177,7 +177,7 @@ describe("IncidentActions", () => {
 });
 
 describe("IncidentActions: closing shortcut and the second-member rule", () => {
-  const only = (id: string) => serve({ members: [member(id)] });
+  const only = (id: string) => serve({ members: [member(id, "Analyst")] });
 
   it("'Close as false positive' preselects the close, the category and a reason to finish", async () => {
     render(<IncidentActions incident={incident({ severity: "LOW" })} onChanged={() => {}} />);
@@ -239,9 +239,18 @@ describe("IncidentActions: closing shortcut and the second-member rule", () => {
   it("with a second member it just explains the review", async () => {
     render(<IncidentActions incident={incident({ severity: "HIGH" })} onChanged={() => {}} />);
     fireEvent.click(await screen.findByText("Close as false positive"));
-    await screen.findByText("You (Tenant Owner)");
+    await screen.findByText("You (Analyst)");
     expect(screen.queryByRole("note")).toBeNull();
     expect(screen.getByText(/needs approval from a\s+different member/)).toBeTruthy();
   });
-});
 
+  it("lets a tenant owner who is the only member close a high-severity incident without a second person", async () => {
+    serve({ members: [member(ME)] });
+    render(<IncidentActions incident={incident()} onChanged={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("Move to"), { target: { value: "CLOSED" } });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "done" } });
+    expect(screen.queryByText(/needs approval/)).toBeNull();
+    expect(screen.queryByRole("note")).toBeNull();
+    expect((screen.getByText("Move to Closed") as HTMLButtonElement).disabled).toBe(false);
+  });
+});

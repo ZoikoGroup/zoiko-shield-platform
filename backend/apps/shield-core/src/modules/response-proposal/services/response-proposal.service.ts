@@ -6,6 +6,8 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { isTenantOwner } from '../../authorization/tenant-owner';
+import { CaseTimelineService } from '../../case-management/timeline/case-timeline.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OutboxService } from '../../../outbox/outbox.service';
 import { ContentHashService } from '../../evidence/hashing/content-hash.service';
@@ -48,6 +50,9 @@ export class ResponseProposalService {
     private readonly outbox: OutboxService,
     private readonly hashService: ContentHashService,
     private readonly authorizationDecisionService: AuthorizationDecisionService,
+    // Case-management owns the timeline table, so a rejection is recorded through it
+    // rather than by writing that table from here.
+    private readonly caseTimeline: CaseTimelineService,
   ) {}
 
   async createProposal(input: CreateProposalInput) {
@@ -129,7 +134,13 @@ export class ResponseProposalService {
       );
     }
     // Four-eyes: the person who asked for an action cannot also authorize it.
-    if (proposal.requested_by && proposal.requested_by === params.approverId) {
+    // A tenant owner holds the tenant's final authority and may approve their own proposal;
+    // the approval record still carries their id as both proposer and approver.
+    if (
+      proposal.requested_by &&
+      proposal.requested_by === params.approverId &&
+      !(await isTenantOwner(this.prisma, params.tenantId, params.approverId))
+    ) {
       throw new ForbiddenException(
         'The person who proposed a response action cannot approve it',
       );
@@ -219,6 +230,13 @@ export class ResponseProposalService {
         `ActionProposal '${params.proposalId}' not found`,
       );
     }
+    // Only an undecided proposal can be turned down. Without this, an approved action (one
+    // that may already be simulated or executed) could be flipped to REJECTED afterwards.
+    if (proposal.status !== 'PROPOSED') {
+      throw new BadRequestException(
+        `ActionProposal '${params.proposalId}' is not in a state that can be rejected (${proposal.status})`,
+      );
+    }
 
     const correlationId = randomUUID();
     const [updated] = await this.prisma.$transaction([
@@ -240,6 +258,27 @@ export class ResponseProposalService {
         }),
       }),
     ]);
+
+    // A rejection leaves no approval row, so who turned the action down and why goes on the
+    // incident's timeline, where the incident history reads it. The rejection itself has
+    // already committed; failing to note it must not turn that into an error.
+    if (proposal.case_id) {
+      try {
+        await this.caseTimeline.append({
+          tenantId: params.tenantId,
+          caseId: proposal.case_id,
+          entryType: 'DECISION_RECORDED',
+          actorId: params.actorId,
+          title: `Response action rejected: ${proposal.action_type}`,
+          summary: params.reason,
+          correlationId,
+        });
+      } catch (err) {
+        this.logger.warn(
+          `Rejected proposal ${proposal.id} but could not note it on case ${proposal.case_id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
     return updated;
   }
 
@@ -253,10 +292,35 @@ export class ResponseProposalService {
     return proposal;
   }
 
+  /**
+   * Who decided a proposal and when. Only what a reader needs: the approval's material
+   * hash and authorization ids are evidence plumbing, not something to hand to a UI.
+   */
+  private static readonly DECISIONS = {
+    select: {
+      approver_id: true,
+      decision: true,
+      reason: true,
+      approved_at: true,
+    },
+    orderBy: { approved_at: 'asc' as const },
+  };
+
   async listForCase(tenantId: string, caseId: string) {
     return this.prisma.actionProposal.findMany({
       where: { tenant_id: tenantId, case_id: caseId },
       orderBy: { created_at: 'desc' },
+      include: { approvals: ResponseProposalService.DECISIONS },
+    });
+  }
+
+  /** Every response action in the tenant, newest first, whatever its status or case. */
+  async listForTenant(tenantId: string, limit = 100) {
+    return this.prisma.actionProposal.findMany({
+      where: { tenant_id: tenantId },
+      orderBy: { created_at: 'desc' },
+      take: Math.min(Math.max(Math.trunc(limit) || 100, 1), 200),
+      include: { approvals: ResponseProposalService.DECISIONS },
     });
   }
 

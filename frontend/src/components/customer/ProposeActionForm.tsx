@@ -34,6 +34,22 @@ export const ACTIONS: ReadonlyArray<ActionChoice> = [
   { value: "QUARANTINE_IP_CIDR", label: "Quarantine an IP range", targetType: "IP_ADDRESS", targetHint: "IP range, e.g. 203.0.113.0/24", rollback: "RESTORE_IP_ACCESS", kind: "ip" },
 ];
 
+/** Not a platform action: the person names the action and what it applies to themselves. */
+export const CUSTOM_VALUE = "__CUSTOM__";
+export const CUSTOM_ACTION: ActionChoice = {
+  value: CUSTOM_VALUE,
+  label: "Other — enter your own action",
+  targetType: "OTHER",
+  targetHint: "Value, e.g. jane@example.com or 203.0.113.7",
+  kind: "text",
+};
+
+/** The action and field a person typed for a custom response. */
+export interface CustomEntry {
+  name: string;
+  field: string;
+}
+
 const IPV4 = /^(\d{1,3})(\.\d{1,3}){3}(\/(\d|[12]\d|3[0-2]))?$/;
 const IPV6 = /^[0-9a-f:]+(\/\d{1,3})?$/i;
 const MIN_REASON = 12;
@@ -47,8 +63,21 @@ export function looksLikeIp(value: string): boolean {
 const label = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 /** The first thing wrong with the request, in plain words, or null when it can be sent. */
-export function problemWith(action: ActionChoice | undefined, target: string, reason: string): string | null {
+export function problemWith(
+  action: ActionChoice | undefined,
+  target: string,
+  reason: string,
+  custom?: CustomEntry,
+): string | null {
   if (!action) return "Choose an action.";
+  if (action.value === CUSTOM_VALUE) {
+    const name = custom?.name.trim() ?? "";
+    const field = custom?.field.trim() ?? "";
+    if (!name) return "Name the action you want taken.";
+    if (name.length > 128) return "The action name is too long.";
+    if (!field) return "Say what the value is (the field, e.g. “Email address”).";
+    if (field.length > 128) return "The field name is too long.";
+  }
   const t = target.trim();
   if (!t) return `Say what it applies to (${action.targetHint.toLowerCase()}).`;
   if (t.length > 512) return "The target is too long.";
@@ -73,18 +102,23 @@ export default function ProposeActionForm({
   const [open, setOpen] = useState(false);
   const [actionValue, setActionValue] = useState("");
   const [target, setTarget] = useState("");
+  const [customName, setCustomName] = useState("");
+  const [customField, setCustomField] = useState("");
   const [reason, setReason] = useState("");
   const [risk, setRisk] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const action = ACTIONS.find((a) => a.value === actionValue);
+  const isCustom = actionValue === CUSTOM_VALUE;
+  const action = isCustom ? CUSTOM_ACTION : ACTIONS.find((a) => a.value === actionValue);
   const closed = incident.status === "CLOSED";
 
   const reset = () => {
     setOpen(false);
     setActionValue("");
     setTarget("");
+    setCustomName("");
+    setCustomField("");
     setReason("");
     setRisk("");
     setError(null);
@@ -92,22 +126,23 @@ export default function ProposeActionForm({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const problem = problemWith(action, target, reason);
+    const problem = problemWith(action, target, reason, { name: customName, field: customField });
     if (problem || !action) return setError(problem);
     setBusy(true);
     setError(null);
     try {
+      const actionType = isCustom ? customName.trim() : action.value;
       await backend.post(`/api/v1/cases/${encodeURIComponent(incident.id)}/response-proposals`, {
-        targetType: action.targetType,
+        targetType: isCustom ? customField.trim() : action.targetType,
         targetId: target.trim(),
-        actionType: action.value,
+        actionType,
         reason: reason.trim(),
         recommendationSource: "HUMAN",
         reversible: Boolean(action.rollback),
         ...(action.rollback ? { rollbackActionType: action.rollback } : {}),
         ...(risk.trim() ? { residualRisk: risk.trim() } : {}),
       });
-      onProposed(`Proposed: ${label(action.value)}. It now needs approval from another member.`);
+      onProposed(`Proposed: ${isCustom ? actionType : label(action.value)}. It now needs approval from another member.`);
       reset();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The request failed.");
@@ -134,11 +169,32 @@ export default function ProposeActionForm({
             {a.label}
           </option>
         ))}
+        <option value={CUSTOM_VALUE}>{CUSTOM_ACTION.label}</option>
       </select>
+      {isCustom && (
+        <>
+          <input
+            aria-label="Action name"
+            placeholder="Action name, e.g. Block account"
+            maxLength={128}
+            value={customName}
+            onChange={(e) => setCustomName(e.target.value)}
+            className={FIELD}
+          />
+          <input
+            aria-label="Field"
+            placeholder="Field, e.g. Email address, Username, IP address"
+            maxLength={128}
+            value={customField}
+            onChange={(e) => setCustomField(e.target.value)}
+            className={FIELD}
+          />
+        </>
+      )}
       {action && (
         <>
           <input
-            aria-label="Target"
+            aria-label={isCustom ? "Value" : "Target"}
             placeholder={action.targetHint}
             maxLength={512}
             value={target}
@@ -162,12 +218,16 @@ export default function ProposeActionForm({
             className={FIELD}
           />
           <p className="text-slate-500">
-            {action.rollback ? `Can be undone with “${label(action.rollback)}”.` : "This can’t be undone automatically."}
+            {isCustom
+              ? "A custom action isn’t automated. Approval records it, and your team carries it out by hand."
+              : action.rollback
+                ? `Can be undone with “${label(action.rollback)}”.`
+                : "This can’t be undone automatically."}
           </p>
         </>
       )}
       <p className="text-slate-500">
-        This only records a proposal. A different member must approve it, and you can’t approve your own. At the
+        This only records a proposal. A different member must approve it (tenant owners can approve their own). At the
         current authority level, approval triggers a simulation, not a live change.
       </p>
       {error && <p role="alert" className="text-red-300">{error}</p>}
