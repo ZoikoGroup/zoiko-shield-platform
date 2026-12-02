@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Headers,
+  Query,
   Body,
   HttpStatus,
   UseGuards,
@@ -175,6 +176,19 @@ export class ResponseProposalController {
       caseId,
     );
     return { statusCode: HttpStatus.OK, tenantId, caseId, proposals };
+  }
+
+  @Get('response-proposals')
+  async listForTenant(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Query('limit') limit?: string,
+  ) {
+    const tenantId = this.resolveTenantId(headerTenantId);
+    const proposals = await this.responseProposalService.listForTenant(
+      tenantId,
+      limit ? Number(limit) : undefined,
+    );
+    return { statusCode: HttpStatus.OK, tenantId, proposals };
   }
 
   @Get('response-proposals/:proposalId')

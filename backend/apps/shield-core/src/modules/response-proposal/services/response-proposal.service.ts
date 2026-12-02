@@ -6,6 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { isTenantOwner } from '../../authorization/tenant-owner';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OutboxService } from '../../../outbox/outbox.service';
 import { ContentHashService } from '../../evidence/hashing/content-hash.service';
@@ -129,7 +130,13 @@ export class ResponseProposalService {
       );
     }
     // Four-eyes: the person who asked for an action cannot also authorize it.
-    if (proposal.requested_by && proposal.requested_by === params.approverId) {
+    // A tenant owner holds the tenant's final authority and may approve their own proposal;
+    // the approval record still carries their id as both proposer and approver.
+    if (
+      proposal.requested_by &&
+      proposal.requested_by === params.approverId &&
+      !(await isTenantOwner(this.prisma, params.tenantId, params.approverId))
+    ) {
       throw new ForbiddenException(
         'The person who proposed a response action cannot approve it',
       );
@@ -219,6 +226,13 @@ export class ResponseProposalService {
         `ActionProposal '${params.proposalId}' not found`,
       );
     }
+    // Only an undecided proposal can be turned down. Without this, an approved action (one
+    // that may already be simulated or executed) could be flipped to REJECTED afterwards.
+    if (proposal.status !== 'PROPOSED') {
+      throw new BadRequestException(
+        `ActionProposal '${params.proposalId}' is not in a state that can be rejected (${proposal.status})`,
+      );
+    }
 
     const correlationId = randomUUID();
     const [updated] = await this.prisma.$transaction([
@@ -226,6 +240,23 @@ export class ResponseProposalService {
         where: { id: proposal.id },
         data: { status: 'REJECTED' },
       }),
+      // A rejection leaves no approval row, so who turned the action down and why is
+      // written to the incident's timeline, where the incident history reads it.
+      ...(proposal.case_id
+        ? [
+            this.prisma.caseTimelineEntry.create({
+              data: {
+                tenant_id: params.tenantId,
+                case_id: proposal.case_id,
+                entry_type: 'DECISION_RECORDED',
+                actor_id: params.actorId,
+                title: `Response action rejected: ${proposal.action_type}`,
+                summary: params.reason,
+                correlation_id: correlationId,
+              },
+            }),
+          ]
+        : []),
       this.prisma.outboxEvent.create({
         data: this.outbox.build({
           tenantId: params.tenantId,
@@ -253,10 +284,35 @@ export class ResponseProposalService {
     return proposal;
   }
 
+  /**
+   * Who decided a proposal and when. Only what a reader needs: the approval's material
+   * hash and authorization ids are evidence plumbing, not something to hand to a UI.
+   */
+  private static readonly DECISIONS = {
+    select: {
+      approver_id: true,
+      decision: true,
+      reason: true,
+      approved_at: true,
+    },
+    orderBy: { approved_at: 'asc' as const },
+  };
+
   async listForCase(tenantId: string, caseId: string) {
     return this.prisma.actionProposal.findMany({
       where: { tenant_id: tenantId, case_id: caseId },
       orderBy: { created_at: 'desc' },
+      include: { approvals: ResponseProposalService.DECISIONS },
+    });
+  }
+
+  /** Every response action in the tenant, newest first, whatever its status or case. */
+  async listForTenant(tenantId: string, limit = 100) {
+    return this.prisma.actionProposal.findMany({
+      where: { tenant_id: tenantId },
+      orderBy: { created_at: 'desc' },
+      take: Math.min(Math.max(Math.trunc(limit) || 100, 1), 200),
+      include: { approvals: ResponseProposalService.DECISIONS },
     });
   }
 

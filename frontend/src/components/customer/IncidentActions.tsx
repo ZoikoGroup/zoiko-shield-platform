@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { asList, backend } from "@/lib/backend";
 import { customerApi, type Case, type SessionContext } from "@/lib/customer-api";
 import type { TenantMember } from "@/lib/types";
+import { holdsTenantOwnerRole } from "./useIsTenantOwner";
 
 /**
  * What a person can do with an incident: give it an owner, move it along, answer a
@@ -144,7 +145,9 @@ export default function IncidentActions({
   const next = NEXT_STATES[incident.status] ?? [];
   const pending = reviews.find((r) => r.status === "PENDING");
   const closing = toState === "CLOSED";
-  const needsSecondPerson = incident.severity === "HIGH" || incident.severity === "CRITICAL";
+  // A tenant owner holds the tenant's final authority, so closing needs no second person from them.
+  const iAmOwner = !!me && holdsTenantOwnerRole(members.find((m) => m.principalId === me.id));
+  const needsSecondPerson = !iAmOwner && (incident.severity === "HIGH" || incident.severity === "CRITICAL");
   // Only claim "nobody else can approve" once the member list actually loaded.
   const soleMember = membersLoaded && members.length < 2;
   const blockedForReview = closing && needsSecondPerson && soleMember;

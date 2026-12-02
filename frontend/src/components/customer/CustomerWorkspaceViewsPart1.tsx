@@ -2,6 +2,9 @@
 
 import AlertRulesPanel from "./AlertRulesPanel";
 import IncidentActions from "./IncidentActions";
+import IncidentHistory, { actorLabel } from "./IncidentHistory";
+import { useIsTenantOwner } from "./useIsTenantOwner";
+import { isActiveCaseStatus } from "@/lib/incident-status";
 import ProposeActionForm from "./ProposeActionForm";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -49,7 +52,6 @@ const TD = "py-3 px-3";
 const LINK = "text-xs font-semibold text-sky-400 hover:text-sky-300 inline-flex items-center gap-1";
 
 const SEVERITIES: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
-const CLOSED_CASE = ["RESOLVED", "CLOSED"];
 const CLOSED_ALERT = ["CLOSED", "RESOLVED", "FALSE_POSITIVE", "DUPLICATE", "SUPPRESSED"];
 const CLOSED_FINDING = ["RESOLVED", "FALSE_POSITIVE", "ACCEPTED", "CLOSED"];
 const STALE_ASSET_MS = 7 * 24 * 60 * 60 * 1000;
@@ -83,6 +85,12 @@ function humanize(value: string | null | undefined): string {
 
 function shortId(id: string | null | undefined): string {
   return id ? id.slice(0, 8) : "";
+}
+
+/** An incident's owner: "You" for the signed-in user, otherwise the short id (the server returns only ids). */
+function ownerLabel(ownerId: string | null | undefined, meId: string | null | undefined): string {
+  if (!ownerId) return "Unassigned";
+  return meId && ownerId === meId ? "You" : shortId(ownerId);
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -361,7 +369,7 @@ function isOpenFinding(f: Finding) {
   return !CLOSED_FINDING.includes(f.status);
 }
 function isActiveCase(c: Case) {
-  return !CLOSED_CASE.includes(c.status);
+  return isActiveCaseStatus(c.status);
 }
 function isOpenAlert(a: Alert) {
   return !CLOSED_ALERT.includes(a.status);
@@ -386,6 +394,8 @@ interface ResponseProposal {
   status: string;
   expires_at: string;
   created_at: string;
+  /** Who decided it and when. Absent on proposals nobody has decided. */
+  approvals?: Array<{ approver_id: string; decision: string; reason: string | null; approved_at: string }>;
 }
 
 async function loadProposalsForCases(caseIds: string[]): Promise<ResponseProposal[]> {
@@ -400,6 +410,16 @@ async function loadProposalsForCases(caseIds: string[]): Promise<ResponseProposa
   return lists.flat();
 }
 
+/** Every response action in the tenant, whatever its status, with the incident titles to name them. */
+async function loadResponseHistory(): Promise<{ proposals: ResponseProposal[]; cases: Case[] }> {
+  const [res, cases] = await Promise.all([
+    backend.get<{ proposals?: ResponseProposal[] }>("/api/v1/response-proposals?limit=100"),
+    customerApi.cases(50),
+  ]);
+  const proposals = Array.isArray(res?.proposals) ? res.proposals : asList<ResponseProposal>(res);
+  return { proposals, cases };
+}
+
 /** Pending response actions across the tenant's active cases. */
 async function loadPendingProposals(): Promise<{ proposals: ResponseProposal[]; cases: Case[] }> {
   const cases = await customerApi.cases(50);
@@ -412,15 +432,18 @@ function ProposalCard({
   proposal,
   caseTitle,
   currentUserId,
+  isTenantOwner = false,
   onDecided,
 }: {
   proposal: ResponseProposal;
   caseTitle?: string;
   /** The signed-in user, so a proposer is not offered an approval the server would refuse. */
   currentUserId?: string;
+  /** Tenant owners may approve their own proposal. */
+  isTenantOwner?: boolean;
   onDecided: (message: string) => void;
 }) {
-  const ownProposal = Boolean(currentUserId) && proposal.requested_by === currentUserId;
+  const ownProposal = Boolean(currentUserId) && proposal.requested_by === currentUserId && !isTenantOwner;
   const [mode, setMode] = useState<"approve" | "reject" | null>(null);
   const [text, setText] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -871,13 +894,6 @@ export function CustomerSecurityOverviewSection() {
 /* ============================================================================
  * 2. THREATS & INCIDENTS
  * ========================================================================== */
-interface TimelineEntry {
-  id: string;
-  title: string;
-  summary: string | null;
-  occurred_at: string;
-}
-
 function AlertStatusControl({ alert, onChanged }: { alert: Alert; onChanged: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -935,12 +951,14 @@ export function CustomerThreatsIncidentsSection() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState("");
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   const cases = useBackend(() => customerApi.cases(50));
   const alerts = useBackend(() => customerApi.alerts(100));
   const report = useBackend(() => customerApi.securityReport());
   const pending = useBackend(() => loadPendingProposals());
   const session = useBackend(() => customerApi.session());
+  const isOwner = useIsTenantOwner();
 
   const caseRows = useMemo(() => cases.data ?? [], [cases.data]);
   const alertRows = alerts.data ?? [];
@@ -964,13 +982,6 @@ export function CustomerThreatsIncidentsSection() {
     caseRows.find((c) => c.id === selectedId) ?? filteredCases[0] ?? null;
   const selectedCaseId = selectedCase?.id ?? "";
 
-  const timeline = useBackend<TimelineEntry[]>(
-    async () =>
-      selectedCaseId
-        ? asList<TimelineEntry>(await backend.get(`/api/v1/cases/${encodeURIComponent(selectedCaseId)}/timeline`))
-        : [],
-    [selectedCaseId],
-  );
   const evidence = useBackend<unknown[]>(
     async () =>
       selectedCaseId
@@ -1022,6 +1033,7 @@ export function CustomerThreatsIncidentsSection() {
 
   const afterDecision = (message: string) => {
     setBanner(message);
+    setHistoryVersion((v) => v + 1);
     caseProposals.reload();
     pending.reload();
   };
@@ -1279,7 +1291,7 @@ export function CustomerThreatsIncidentsSection() {
                           <td className={TD}>
                             <span className={`${PILL} ${statusClass(c.status)}`}>{humanize(c.status)}</span>
                           </td>
-                          <td className={`${TD} text-slate-300`}>{c.owner_id ? shortId(c.owner_id) : "Unassigned"}</td>
+                          <td className={`${TD} text-slate-300`}>{ownerLabel(c.owner_id, session.data?.id)}</td>
                           <td className="py-3 pl-3 text-right text-slate-400">{timeAgo(c.updated_at ?? c.created_at)}</td>
                         </tr>
                       ))
@@ -1358,7 +1370,7 @@ export function CustomerThreatsIncidentsSection() {
                   <div className="flex justify-between">
                     <span className="text-slate-400">Owner</span>
                     <span className="font-semibold text-white">
-                      {selectedCase.owner_id ? shortId(selectedCase.owner_id) : "Unassigned"}
+                      {ownerLabel(selectedCase.owner_id, session.data?.id)}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -1400,7 +1412,7 @@ export function CustomerThreatsIncidentsSection() {
                     <p className="text-[11px] text-slate-400">No response actions are awaiting approval for this incident.</p>
                   )}
                   {selectedPending.map((p) => (
-                    <ProposalCard key={p.id} proposal={p} currentUserId={session.data?.id} onDecided={afterDecision} />
+                    <ProposalCard key={p.id} proposal={p} currentUserId={session.data?.id} isTenantOwner={isOwner} onDecided={afterDecision} />
                   ))}
                   <ProposeActionForm incident={selectedCase} onProposed={afterDecision} />
                 </div>
@@ -1409,6 +1421,10 @@ export function CustomerThreatsIncidentsSection() {
                   incident={selectedCase}
                   onChanged={(message) => {
                     setBanner(message);
+                    setHistoryVersion((v) => v + 1);
+                    // The approvals counts and cards follow the incident's state too.
+                    pending.reload();
+                    caseProposals.reload();
                     cases.reload();
                     // Closing an incident closes the alerts escalated into it.
                     alerts.reload();
@@ -1416,21 +1432,7 @@ export function CustomerThreatsIncidentsSection() {
                   }}
                 />
 
-                <div className="space-y-1.5 text-xs">
-                  <div className="font-bold text-white">Latest activity</div>
-                  <ErrorNote message={timeline.error} />
-                  {!timeline.error && (timeline.data ?? []).length === 0 && (
-                    <div className="text-slate-400">{timeline.loading ? "Loading…" : "No activity recorded."}</div>
-                  )}
-                  {[...(timeline.data ?? [])]
-                    .sort((a, b) => String(b.occurred_at || "").localeCompare(String(a.occurred_at || "")))
-                    .slice(0, 4)
-                    .map((t) => (
-                      <div key={t.id} className="text-slate-300">
-                        {formatDateTime(t.occurred_at)} • {t.title}
-                      </div>
-                    ))}
-                </div>
+                <IncidentHistory incidentId={selectedCase.id} meId={session.data?.id} version={historyVersion} />
               </>
             )}
           </div>
@@ -2290,7 +2292,9 @@ export function CustomerDetectionResponseSection() {
   const alerts = useBackend(() => customerApi.alerts(100));
   const runs = useBackend(async () => asList<PlaybookRun>(await backend.get("/api/v1/playbooks/runs")));
   const pending = useBackend(() => loadPendingProposals());
+  const responseHistory = useBackend(() => loadResponseHistory());
   const session = useBackend(() => customerApi.session());
+  const isOwner = useIsTenantOwner();
 
   const defs = definitions.data ?? [];
   const openAlerts = (alerts.data ?? []).filter(isOpenAlert);
@@ -2514,12 +2518,53 @@ export function CustomerDetectionResponseSection() {
                   proposal={p}
                   caseTitle={caseTitle(p.case_id)}
                   currentUserId={session.data?.id}
+                  isTenantOwner={isOwner}
                   onDecided={(message) => {
                     setBanner(message);
                     pending.reload();
+                    responseHistory.reload();
                   }}
                 />
               ))}
+            </div>
+
+            <div className={`${CARD} space-y-3`}>
+              <div>
+                <h2 className="text-base font-bold text-white">Response action history</h2>
+                <p className="text-xs text-slate-400">Every response action proposed, and what became of it</p>
+              </div>
+              <ErrorNote message={responseHistory.error} />
+              {!responseHistory.loading && !responseHistory.error && (responseHistory.data?.proposals ?? []).length === 0 && (
+                <p className="text-xs text-slate-400">No response actions have been proposed yet.</p>
+              )}
+              {(responseHistory.data?.proposals ?? []).map((p) => {
+                const incident = responseHistory.data?.cases.find((c) => c.id === p.case_id);
+                const decisions = p.approvals ?? [];
+                return (
+                  <div key={p.id} className="rounded-xl border border-slate-700/60 bg-[#07101e] p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-white">{humanize(p.action_type)}</span>
+                      <span className={`${PILL} ${statusClass(p.status)}`}>{humanize(p.status)}</span>
+                    </div>
+                    <div className="text-slate-300">
+                      {humanize(p.target_type)} • <span className="font-mono">{p.target_id}</span>
+                    </div>
+                    <div className="text-slate-400">
+                      Incident: {incident?.title ?? (p.case_id ? shortId(p.case_id) : "None")}
+                    </div>
+                    <div className="text-slate-300">Why: {p.reason}</div>
+                    <div className="text-slate-500">
+                      Proposed by {actorLabel(p.requested_by, session.data?.id) ?? "unknown"} • {formatDateTime(p.created_at)}
+                    </div>
+                    {decisions.map((d, i) => (
+                      <div key={i} className="text-slate-400">
+                        {humanize(d.decision)} by {actorLabel(d.approver_id, session.data?.id)} • {formatDateTime(d.approved_at)}
+                        {d.reason ? ` — ${d.reason}` : ""}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

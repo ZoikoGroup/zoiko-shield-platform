@@ -269,7 +269,8 @@ describe('Threats & Incidents', () => {
     expect(await screen.findByText('4')).toBeInTheDocument(); // casesAwaitingCustomer
     expect(await screen.findByText('Case created', { exact: false })).toBeInTheDocument();
     expect(await screen.findByText('Revoke sessions')).toBeInTheDocument();
-    expect(screen.getByText('Credential theft suspected')).toBeInTheDocument();
+    // The reason shows on the approval card and again in the incident history.
+    expect(screen.getAllByText('Credential theft suspected').length).toBeGreaterThan(0);
   });
 
   it('creates an incident with the right body, then refreshes the queue', async () => {
@@ -539,6 +540,34 @@ describe('Detection & Response', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Execution history' }));
     expect(screen.queryByText('Suspicious process execution')).not.toBeInTheDocument();
     expect(screen.getByText('isolate-endpoint')).toBeInTheDocument();
+  });
+
+  it('keeps decided response actions visible, with who decided and when', async () => {
+    const decided = {
+      ...PROPOSAL,
+      id: 'prop-2',
+      action_type: 'DISABLE_USER_ACCOUNT',
+      target_id: 'mallory@example.test',
+      reason: 'Unknown pusher',
+      status: 'APPROVED',
+      approvals: [{ approver_id: 'analyst-1', decision: 'APPROVED', reason: 'Confirmed with the owner', approved_at: ago(1) }],
+    };
+    mockBackend([
+      ME,
+      { path: '/api/v1/detections/definitions', body: wrap(DEFINITIONS) },
+      { path: '/api/v1/alerts', body: wrap(ALERTS) },
+      { path: '/api/v1/playbooks/runs', body: RUNS },
+      { path: '/api/v1/cases', body: wrap([CASE]) },
+      { path: /\/api\/v1\/cases\/[^/]+\/response-proposals$/, body: { statusCode: 200, proposals: [PROPOSAL] } },
+      { path: '/api/v1/response-proposals', body: { statusCode: 200, proposals: [decided, PROPOSAL] } },
+    ]);
+    render(<CustomerDetectionResponseSection />);
+
+    expect(await screen.findByText('Response action history')).toBeInTheDocument();
+    expect(await screen.findByText('Disable user account')).toBeInTheDocument();
+    expect(screen.getByText('mallory@example.test')).toBeInTheDocument();
+    expect(screen.getByText(/Approved by analyst-/)).toBeInTheDocument();
+    expect(screen.getByText(/Confirmed with the owner/)).toBeInTheDocument();
   });
 
   it('shows empty states when nothing is defined or has run', async () => {

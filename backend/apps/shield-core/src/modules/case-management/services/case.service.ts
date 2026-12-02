@@ -20,6 +20,7 @@ import { EvidenceService } from '../../evidence/services/evidence.service';
 import { EvidenceAutoCreationService } from '../../evidence/evidence-auto-creation.service';
 import { SocSlaClockService } from '../../sla/soc-sla-clock.service';
 import { CaseQualityReviewService } from '../quality/case-quality-review.service';
+import { isTenantOwner } from '../../authorization/tenant-owner';
 import { CASE_TOPICS } from '../events/case-events';
 import { ALERT_TOPICS } from '../../alert/events/alert-events';
 import { AlertStateMachineService } from '../../alert/state-machine/alert-state-machine.service';
@@ -576,7 +577,12 @@ export class CaseService {
       toState: params.toState,
       disposition: params.disposition,
     });
-    if (requiredReview) {
+    // A tenant owner holds the tenant's final authority, so the second-person review is
+    // waived for them; the override is written into the transition reason below.
+    const ownerOverride =
+      !!requiredReview &&
+      (await isTenantOwner(this.prisma, params.tenantId, params.actorId));
+    if (requiredReview && !ownerOverride) {
       const approved = await this.qualityReview.hasApproval(
         params.tenantId,
         params.caseId,
@@ -617,7 +623,9 @@ export class CaseService {
           from_state: caseRow.status,
           to_state: params.toState,
           actor_id: params.actorId,
-          reason: params.reason,
+          reason: ownerOverride
+            ? `${params.reason} [tenant owner: ${requiredReview} waived]`
+            : params.reason,
         },
       }),
       this.prisma.outboxEvent.create({

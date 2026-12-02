@@ -1,4 +1,8 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ResponseProposalService } from './response-proposal.service';
 
 describe('ResponseProposalService tenant PEP', () => {
@@ -38,10 +42,38 @@ describe('ResponseProposalService tenant PEP', () => {
 
     await service.listForCase('tenant-a', 'case-1');
 
-    expect(prisma.actionProposal.findMany).toHaveBeenCalledWith({
-      where: { tenant_id: 'tenant-a', case_id: 'case-1' },
-      orderBy: { created_at: 'desc' },
-    });
+    expect(prisma.actionProposal.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenant_id: 'tenant-a', case_id: 'case-1' },
+        orderBy: { created_at: 'desc' },
+        // Who decided it, and when, travels with each proposal.
+        include: {
+          approvals: expect.objectContaining({
+            select: expect.objectContaining({ approver_id: true, approved_at: true }),
+          }),
+        },
+      }),
+    );
+  });
+
+  it('lists a whole tenant\'s proposals, scoped to that tenant and capped', async () => {
+    const prisma = { actionProposal: { findMany: jest.fn().mockResolvedValue([]) } };
+    const service = new ResponseProposalService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    await service.listForTenant('tenant-a');
+    await service.listForTenant('tenant-a', 9999);
+
+    const [first, second] = prisma.actionProposal.findMany.mock.calls.map(
+      (c: unknown[]) => c[0] as { where: unknown; take: number },
+    );
+    expect(first.where).toEqual({ tenant_id: 'tenant-a' });
+    expect(first.take).toBe(100);
+    expect(second.take).toBe(200);
   });
 
   it('refuses to let the proposer approve their own response action (four-eyes)', async () => {
@@ -71,5 +103,108 @@ describe('ResponseProposalService tenant PEP', () => {
       }),
     ).rejects.toThrow(ForbiddenException);
     expect(evaluate).not.toHaveBeenCalled();
+  });
+
+  it('lets a tenant owner approve their own response action', async () => {
+    const TENANT = '11111111-1111-4111-8111-111111111111';
+    const OWNER = '22222222-2222-4222-8222-222222222222';
+    const evaluate = jest.fn().mockResolvedValue({ decision: 'DENY' });
+    const prisma = {
+      actionProposal: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'p1',
+          tenant_id: TENANT,
+          status: 'PROPOSED',
+          requested_by: OWNER,
+        }),
+      },
+      $queryRawUnsafe: jest.fn().mockResolvedValue([{ count: BigInt(1) }]),
+    };
+    const service = new ResponseProposalService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      { evaluate } as never,
+    );
+
+    // Past the four-eyes check, the ordinary authorization decision still applies.
+    await service
+      .approve({ tenantId: TENANT, proposalId: 'p1', approverId: OWNER })
+      .catch(() => undefined);
+    expect(evaluate).toHaveBeenCalled();
+  });
+
+  it('records who rejected a response action, and why, on the incident timeline', async () => {
+    const prisma = {
+      actionProposal: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'p1',
+          case_id: 'case-1',
+          action_type: 'DISABLE_USER_ACCOUNT',
+          status: 'PROPOSED',
+        }),
+        update: jest.fn().mockReturnValue('update-op'),
+      },
+      caseTimelineEntry: { create: jest.fn().mockReturnValue('timeline-op') },
+      outboxEvent: { create: jest.fn().mockReturnValue('outbox-op') },
+      $transaction: jest.fn().mockResolvedValue([{ id: 'p1', status: 'REJECTED' }]),
+    };
+    const outbox = { build: jest.fn().mockReturnValue({}) };
+    const service = new ResponseProposalService(
+      prisma as never,
+      outbox as never,
+      {} as never,
+      {} as never,
+    );
+
+    await service.reject({
+      tenantId: 'tenant-a',
+      proposalId: 'p1',
+      actorId: 'user-9',
+      reason: 'Not needed',
+    });
+
+    expect(prisma.caseTimelineEntry.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        tenant_id: 'tenant-a',
+        case_id: 'case-1',
+        actor_id: 'user-9',
+        summary: 'Not needed',
+        title: 'Response action rejected: DISABLE_USER_ACCOUNT',
+      }),
+    });
+    expect(prisma.$transaction).toHaveBeenCalledWith([
+      'update-op',
+      'timeline-op',
+      'outbox-op',
+    ]);
+  });
+
+  it('refuses to reject a proposal that has already been decided', async () => {
+    for (const status of ['APPROVED', 'REJECTED', 'EXPIRED']) {
+      const prisma = {
+        actionProposal: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'p1', status }),
+          update: jest.fn(),
+        },
+        $transaction: jest.fn(),
+      };
+      const service = new ResponseProposalService(
+        prisma as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+      await expect(
+        service.reject({
+          tenantId: 'tenant-a',
+          proposalId: 'p1',
+          actorId: 'user-9',
+          reason: 'changed my mind',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    }
   });
 });
