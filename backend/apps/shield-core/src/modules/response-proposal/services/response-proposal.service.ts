@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { isTenantOwner } from '../../authorization/tenant-owner';
+import { CaseTimelineService } from '../../case-management/timeline/case-timeline.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OutboxService } from '../../../outbox/outbox.service';
 import { ContentHashService } from '../../evidence/hashing/content-hash.service';
@@ -49,6 +50,9 @@ export class ResponseProposalService {
     private readonly outbox: OutboxService,
     private readonly hashService: ContentHashService,
     private readonly authorizationDecisionService: AuthorizationDecisionService,
+    // Case-management owns the timeline table, so a rejection is recorded through it
+    // rather than by writing that table from here.
+    private readonly caseTimeline: CaseTimelineService,
   ) {}
 
   async createProposal(input: CreateProposalInput) {
@@ -240,23 +244,6 @@ export class ResponseProposalService {
         where: { id: proposal.id },
         data: { status: 'REJECTED' },
       }),
-      // A rejection leaves no approval row, so who turned the action down and why is
-      // written to the incident's timeline, where the incident history reads it.
-      ...(proposal.case_id
-        ? [
-            this.prisma.caseTimelineEntry.create({
-              data: {
-                tenant_id: params.tenantId,
-                case_id: proposal.case_id,
-                entry_type: 'DECISION_RECORDED',
-                actor_id: params.actorId,
-                title: `Response action rejected: ${proposal.action_type}`,
-                summary: params.reason,
-                correlation_id: correlationId,
-              },
-            }),
-          ]
-        : []),
       this.prisma.outboxEvent.create({
         data: this.outbox.build({
           tenantId: params.tenantId,
@@ -271,6 +258,27 @@ export class ResponseProposalService {
         }),
       }),
     ]);
+
+    // A rejection leaves no approval row, so who turned the action down and why goes on the
+    // incident's timeline, where the incident history reads it. The rejection itself has
+    // already committed; failing to note it must not turn that into an error.
+    if (proposal.case_id) {
+      try {
+        await this.caseTimeline.append({
+          tenantId: params.tenantId,
+          caseId: proposal.case_id,
+          entryType: 'DECISION_RECORDED',
+          actorId: params.actorId,
+          title: `Response action rejected: ${proposal.action_type}`,
+          summary: params.reason,
+          correlationId,
+        });
+      } catch (err) {
+        this.logger.warn(
+          `Rejected proposal ${proposal.id} but could not note it on case ${proposal.case_id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
     return updated;
   }
 

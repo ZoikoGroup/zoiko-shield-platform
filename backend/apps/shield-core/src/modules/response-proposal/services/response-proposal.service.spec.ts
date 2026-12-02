@@ -17,6 +17,7 @@ describe('ResponseProposalService tenant PEP', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await expect(service.getById('tenant-a', 'proposal-b')).rejects.toThrow(
@@ -35,6 +36,7 @@ describe('ResponseProposalService tenant PEP', () => {
     };
     const service = new ResponseProposalService(
       prisma as never,
+      {} as never,
       {} as never,
       {} as never,
       {} as never,
@@ -60,6 +62,7 @@ describe('ResponseProposalService tenant PEP', () => {
     const prisma = { actionProposal: { findMany: jest.fn().mockResolvedValue([]) } };
     const service = new ResponseProposalService(
       prisma as never,
+      {} as never,
       {} as never,
       {} as never,
       {} as never,
@@ -93,6 +96,7 @@ describe('ResponseProposalService tenant PEP', () => {
       {} as never,
       {} as never,
       { evaluate } as never,
+      {} as never,
     );
 
     await expect(
@@ -125,6 +129,7 @@ describe('ResponseProposalService tenant PEP', () => {
       {} as never,
       {} as never,
       { evaluate } as never,
+      {} as never,
     );
 
     // Past the four-eyes check, the ordinary authorization decision still applies.
@@ -134,7 +139,7 @@ describe('ResponseProposalService tenant PEP', () => {
     expect(evaluate).toHaveBeenCalled();
   });
 
-  it('records who rejected a response action, and why, on the incident timeline', async () => {
+  it('records who rejected a response action, and why, through the case timeline service', async () => {
     const prisma = {
       actionProposal: {
         findFirst: jest.fn().mockResolvedValue({
@@ -145,16 +150,18 @@ describe('ResponseProposalService tenant PEP', () => {
         }),
         update: jest.fn().mockReturnValue('update-op'),
       },
-      caseTimelineEntry: { create: jest.fn().mockReturnValue('timeline-op') },
       outboxEvent: { create: jest.fn().mockReturnValue('outbox-op') },
+      // This module never writes the case timeline table itself.
+      caseTimelineEntry: { create: jest.fn() },
       $transaction: jest.fn().mockResolvedValue([{ id: 'p1', status: 'REJECTED' }]),
     };
-    const outbox = { build: jest.fn().mockReturnValue({}) };
+    const caseTimeline = { append: jest.fn().mockResolvedValue({}) };
     const service = new ResponseProposalService(
       prisma as never,
-      outbox as never,
+      { build: jest.fn().mockReturnValue({}) } as never,
       {} as never,
       {} as never,
+      caseTimeline as never,
     );
 
     await service.reject({
@@ -164,20 +171,44 @@ describe('ResponseProposalService tenant PEP', () => {
       reason: 'Not needed',
     });
 
-    expect(prisma.caseTimelineEntry.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        tenant_id: 'tenant-a',
-        case_id: 'case-1',
-        actor_id: 'user-9',
+    expect(caseTimeline.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-a',
+        caseId: 'case-1',
+        actorId: 'user-9',
         summary: 'Not needed',
         title: 'Response action rejected: DISABLE_USER_ACCOUNT',
       }),
-    });
-    expect(prisma.$transaction).toHaveBeenCalledWith([
-      'update-op',
-      'timeline-op',
-      'outbox-op',
-    ]);
+    );
+    expect(prisma.caseTimelineEntry.create).not.toHaveBeenCalled();
+    expect(prisma.$transaction).toHaveBeenCalledWith(['update-op', 'outbox-op']);
+  });
+
+  it('still rejects when the timeline note cannot be written', async () => {
+    const prisma = {
+      actionProposal: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'p1',
+          case_id: 'case-1',
+          action_type: 'ISOLATE_ENDPOINT',
+          status: 'PROPOSED',
+        }),
+        update: jest.fn().mockReturnValue('update-op'),
+      },
+      outboxEvent: { create: jest.fn().mockReturnValue('outbox-op') },
+      $transaction: jest.fn().mockResolvedValue([{ id: 'p1', status: 'REJECTED' }]),
+    };
+    const service = new ResponseProposalService(
+      prisma as never,
+      { build: jest.fn().mockReturnValue({}) } as never,
+      {} as never,
+      {} as never,
+      { append: jest.fn().mockRejectedValue(new Error('timeline down')) } as never,
+    );
+
+    await expect(
+      service.reject({ tenantId: 't', proposalId: 'p1', actorId: 'u', reason: 'no' }),
+    ).resolves.toEqual({ id: 'p1', status: 'REJECTED' });
   });
 
   it('refuses to reject a proposal that has already been decided', async () => {
@@ -191,6 +222,7 @@ describe('ResponseProposalService tenant PEP', () => {
       };
       const service = new ResponseProposalService(
         prisma as never,
+        {} as never,
         {} as never,
         {} as never,
         {} as never,
