@@ -31,7 +31,7 @@ export class EmailReconciliationService {
     private readonly m365Provider: Microsoft365EmailProvider,
     private readonly m365Normalizer: M365EmailNormalizerService,
     private readonly gwProvider: GoogleWorkspaceAlertCenterProvider,
-  ) {}
+  ) { }
 
   async testConnection(
     tenantId: string,
@@ -420,8 +420,7 @@ export class EmailReconciliationService {
     if (!connection) {
       throw new NotFoundException(`Email source '${connectionId}' not found`);
     }
-    const windows = await this.prisma.sourceCoverageWindow.findMany({
-      // tenant_id scoped below
+    const windows = await this.prisma.sourceCoverageWindow.findMany({ // tenant_id scoped below
       where: { tenant_id: tenantId, connection_id: connection.id },
       orderBy: { window_end: 'desc' },
       take: 24,
