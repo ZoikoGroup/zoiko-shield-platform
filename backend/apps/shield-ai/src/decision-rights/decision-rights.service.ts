@@ -473,6 +473,50 @@ export class DecisionRightsService {
   }
 
   /**
+   * Records a customer-affecting appeal or operator feedback against an existing
+   * §16.1 Decision Review Envelope (Field 10: appealOrFeedbackRoute).
+   */
+  async submitAppeal(
+    tenantId: string,
+    envelopeId: string,
+    input: { submittedBy: string; reason: string },
+  ): Promise<AiReviewEnvelope> {
+    if (!input.submittedBy?.trim()) {
+      throw new BadRequestException(
+        'submittedBy is mandatory when appealing an AI decision envelope',
+      );
+    }
+    if (!input.reason?.trim()) {
+      throw new BadRequestException('A non-empty appeal reason is mandatory');
+    }
+
+    const envelope = await this.getEnvelope(tenantId, envelopeId);
+    const appealRecord = {
+      appealId: `apl-${crypto.randomUUID()}`,
+      submittedBy: input.submittedBy.trim(),
+      reason: input.reason.trim(),
+      submittedAt: new Date().toISOString(),
+      status: 'OPEN' as const,
+    };
+
+    envelope.appealOrFeedbackRoute = {
+      ...envelope.appealOrFeedbackRoute,
+      appeals: [
+        ...(envelope.appealOrFeedbackRoute.appeals || []),
+        appealRecord,
+      ],
+    };
+
+    this.envelopes.set(envelopeId, envelope);
+    await this.persist(envelope);
+
+    this.logger.log(
+      `✔ Recorded appeal [${appealRecord.appealId}] by '${appealRecord.submittedBy}' on envelope '${envelopeId}'`,
+    );
+    return envelope;
+  }
+
+  /**
    * List envelopes with optional state filter.
    */
   async listEnvelopes(

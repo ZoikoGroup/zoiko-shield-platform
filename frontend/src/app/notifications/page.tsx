@@ -11,11 +11,13 @@ import {
   KeyValues, EventList, CheckRow, ActionButton, CONSOLE_TAB, useTabFilter, type Tone,
 } from "@/components/mockup/kit";
 
-type Delivery = "EMAIL FAILED" | "DELIVERED" | "RETRY" | "DEAD-LETTER";
+type Delivery = "EMAIL FAILED" | "DELIVERED" | "RETRY" | "DEAD-LETTER" | "PENDING" | "CANCELLED";
 type Ack = "PENDING" | "SEEN" | "ACKED" | "N/A";
 type Note = {
   id: string;
   time: string;
+  rawTimestamp: string;
+  rawEventId: string;
   title: string;
   ref: string;
   channel: string;
@@ -29,13 +31,21 @@ type Note = {
   linked: string;
   /** Who the record says it was delivered to - never substituted with the viewer. */
   recipient: string;
+  attemptCount: number;
+  errorCode: string | null;
+  policyId: string | null;
 };
 
-/** "EMAIL (ops@example.com)" -> "ops@example.com"; other channel strings pass through. */
-function recipientFromChannel(channel: unknown): string {
-  if (typeof channel !== "string" || !channel) return "Unknown recipient";
-  const match = channel.match(/\(([^)]+)\)/);
-  return match ? match[1] : channel;
+/** "EMAIL (ops@example.com)" -> "ops@example.com"; falls back to recipient_principal_id when present. */
+function recipientFromChannel(channel: unknown, principalId?: unknown): string {
+  if (typeof channel === "string" && channel) {
+    const match = channel.match(/\(([^)]+)\)/);
+    if (match) return match[1];
+  }
+  if (typeof principalId === "string" && principalId.trim()) {
+    return principalId.trim();
+  }
+  return "Unknown recipient";
 }
 
 const DELIVERY_TONE: Record<Delivery, Tone> = {
@@ -43,6 +53,8 @@ const DELIVERY_TONE: Record<Delivery, Tone> = {
   DELIVERED: "emerald",
   RETRY: "amber",
   "DEAD-LETTER": "rose",
+  PENDING: "amber",
+  CANCELLED: "slate",
 };
 const ACK_TONE: Record<Ack, Tone> = {
   PENDING: "amber",
@@ -112,17 +124,41 @@ export default function NotificationCenterPage() {
         }
       }
 
-      const isDead = d.status === "DEAD_LETTERED";
-      const isFailed = d.status === "FAILED";
-      const isAcked = d.status === "ACKNOWLEDGED";
+      const rawStatus = String(d.status || "").toUpperCase();
+      const isDead = rawStatus === "DEAD_LETTERED";
+      const isFailed = rawStatus === "FAILED";
+      const isPending = rawStatus === "PENDING" || rawStatus === "PROCESSING";
+      const isCancelled = rawStatus === "CANCELLED";
+      const hasPersistedAck =
+        Array.isArray(d.acknowledgements) && d.acknowledgements.length > 0;
+      const isAcked = rawStatus === "ACKNOWLEDGED" || hasPersistedAck;
 
-      const deliveryStatus: Delivery = isDead ? "DEAD-LETTER" : isFailed ? "EMAIL FAILED" : "DELIVERED";
-      const channelName = d.channel?.toUpperCase().includes("WEBHOOK") ? "Webhook" : "Email";
-      const recipient = recipientFromChannel(d.channel);
+      const deliveryStatus: Delivery = isDead
+        ? "DEAD-LETTER"
+        : isFailed
+          ? "EMAIL FAILED"
+          : isPending
+            ? "PENDING"
+            : isCancelled
+              ? "CANCELLED"
+              : "DELIVERED";
+      const upperChannel = String(d.channel || "").toUpperCase();
+      const channelName = upperChannel.includes("WEBHOOK")
+        ? "Webhook"
+        : upperChannel.includes("SLACK")
+          ? "Slack"
+          : upperChannel.includes("TEAMS")
+            ? "Teams"
+            : upperChannel.includes("IN_APP")
+              ? "In-App"
+              : "Email";
+      const recipient = recipientFromChannel(d.channel, d.recipient_principal_id);
 
       notes.push({
         id: d.id,
         time: timeStr,
+        rawTimestamp: String(createdTime || ""),
+        rawEventId: String(d.event_id || ""),
         title: d.event_id?.replace("evt-email-", "").replace("evt-sec-", "") || `Notification Notice (${d.id})`,
         ref: `${channelName} · Recipient: ${recipient}${relativeTimeStr ? ` · ${relativeTimeStr}` : ""}`,
         channel: channelName,
@@ -131,10 +167,13 @@ export default function NotificationCenterPage() {
         ack: isAcked ? "ACKED" : "PENDING",
         unread: !isAcked,
         security: true,
-        message: `${d.event_id || ""} delivery record ${d.id} (${d.status || "UNKNOWN"}) to ${recipient} delivered ${relativeTimeStr || "recently"}.`,
+        message: `${d.event_id || ""} delivery record ${d.id} (${d.status || "UNKNOWN"}) to ${recipient} (${relativeTimeStr || "recently"}).`,
         source: "Notification Dispatch Service",
         linked: "/notifications",
         recipient,
+        attemptCount: Number(d.attempt_count ?? 0),
+        errorCode: d.error_code ? String(d.error_code) : null,
+        policyId: d.policy_id ? String(d.policy_id) : null,
       });
     }
 
@@ -150,6 +189,8 @@ export default function NotificationCenterPage() {
       notes.push({
         id: a.id,
         time: timeStr,
+        rawTimestamp: String(alertTime || ""),
+        rawEventId: String(a.id || ""),
         title: a.title,
         ref: a.mitreTechnique ? `MITRE ${a.mitreTechnique} · In-app alert` : "In-app alert",
         channel: "In-App",
@@ -162,6 +203,9 @@ export default function NotificationCenterPage() {
         source: "Detection Engine",
         linked: "/cases/incidents/command",
         recipient: "In-app (tenant analysts)",
+        attemptCount: 1,
+        errorCode: null,
+        policyId: null,
       });
     }
 
@@ -202,7 +246,7 @@ export default function NotificationCenterPage() {
       if (tab === "security" && !n.security) return false;
       if (tab === "failures" && !["EMAIL FAILED", "RETRY", "DEAD-LETTER"].includes(n.delivery)) return false;
       if (tab === "acked" && n.ack !== "ACKED") return false;
-      const haystack = `${n.title} ${n.ref} ${n.id} ${n.message} ${n.recipient} ${n.channel} ${n.source} ${n.delivery} ${n.severity} ${n.time}`.toLowerCase();
+      const haystack = `${n.title} ${n.rawEventId} ${n.ref} ${n.id} ${n.message} ${n.recipient} ${n.channel} ${n.source} ${n.delivery} ${n.severity} ${n.time} ${n.rawTimestamp} ${n.errorCode || ""} ${n.policyId || ""}`.toLowerCase();
       if (haystack.includes(q)) return true;
       return (
         tokens.length > 0 &&
@@ -221,23 +265,60 @@ export default function NotificationCenterPage() {
   const dead = items.filter((n) => n.delivery === "DEAD-LETTER").length;
   const awaiting = items.filter((n) => n.ack === "PENDING").length;
 
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [retryOwner, setRetryOwner] = useState("");
+  const [retryNote, setRetryNote] = useState("");
+  const [isRetrying, setIsRetrying] = useState(false);
+
   const acknowledge = async (id: string) => {
     const target = items.find((n) => n.id === id);
+    if (!target) return;
+    setActionError(null);
+    if (target.delivery === "DEAD-LETTER" || target.delivery === "EMAIL FAILED") {
+      setActionError(
+        `Cannot acknowledge undelivered notification ${id} (${target.delivery}). Record the error & escalation owner, fix the root cause, and retry delivery first.`
+      );
+      return;
+    }
     try {
-      if (target?.channel === "In-App") {
-        await backend.post(`/api/v1/alerts/${encodeURIComponent(id)}/acknowledge`, {}).catch(() => { });
+      if (target.channel === "In-App") {
+        await backend.post(`/api/v1/alerts/${encodeURIComponent(id)}/acknowledge`, {});
       } else {
-        await backend
-          .post(`/api/v1/notifications/${encodeURIComponent(id)}/acknowledge`, {
-            acknowledgementType: "ACKNOWLEDGED",
-          })
-          .catch(() => { });
+        await backend.post(`/api/v1/notifications/${encodeURIComponent(id)}/acknowledge`, {
+          acknowledgementType: "ACKNOWLEDGED",
+        });
       }
-    } catch { }
+      setItems((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, ack: "ACKED", unread: false } : n))
+      );
+    } catch (err: any) {
+      setActionError(
+        `Acknowledgement of ${id} was not persisted: ${err?.message || "Backend error"}`
+      );
+    }
+  };
 
-    setItems((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, ack: "ACKED", unread: false } : n))
-    );
+  const retryFailedDelivery = async (id: string) => {
+    setActionError(null);
+    const owner = (retryOwner || viewerEmail || viewerName).trim();
+    const note = retryNote.trim();
+    if (!note) {
+      setActionError("Enter the root-cause fix note before triggering a controlled retry.");
+      return;
+    }
+    setIsRetrying(true);
+    try {
+      await backend.post(`/api/v1/notifications/${encodeURIComponent(id)}/retry`, {
+        escalationOwner: owner,
+        rootCauseFixNote: note,
+      });
+      setRetryNote("");
+      await loadNotifications();
+    } catch (err: any) {
+      setActionError(`Controlled retry failed for ${id}: ${err?.message || "Backend error"}`);
+    } finally {
+      setIsRetrying(false);
+    }
   };
 
   const deliveryExceptions = useMemo(() => {
@@ -431,9 +512,46 @@ export default function NotificationCenterPage() {
                 ]}
               />
             </div>
-            <div className="mt-3 text-[11px] text-slate-400 font-mono">
-              Delivery Target: <span className="text-cyan-400">{sel.recipient}</span>
+            <div className="mt-3 text-[11px] text-slate-400 font-mono space-y-1">
+              <div>Delivery Target: <span className="text-cyan-400">{sel.recipient}</span></div>
+              <div>Event ID: <span className="text-slate-300">{sel.rawEventId || "—"}</span> · Attempts: <span className="text-slate-300">{sel.attemptCount}</span></div>
+              <div>Policy ID: <span className="text-slate-300">{sel.policyId || "Not attached"}</span>{sel.errorCode ? <> · Error: <span className="text-rose-400">{sel.errorCode}</span></> : null}</div>
             </div>
+            {actionError && (
+              <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/40 p-2.5 text-[11px] text-rose-300 font-mono">
+                {actionError}
+              </div>
+            )}
+            {(sel.delivery === "DEAD-LETTER" || sel.delivery === "EMAIL FAILED") && (
+              <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-2">
+                <div className="text-[11px] font-bold text-amber-300 uppercase">
+                  Controlled DLQ / Failed Delivery Retry
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Record the escalation owner and confirm the root cause is fixed before retrying.
+                </p>
+                <input
+                  type="text"
+                  value={retryOwner}
+                  onChange={(e) => setRetryOwner(e.target.value)}
+                  placeholder={`Escalation owner (default: ${viewerEmail || viewerName})`}
+                  className="w-full bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono"
+                />
+                <input
+                  type="text"
+                  value={retryNote}
+                  onChange={(e) => setRetryNote(e.target.value)}
+                  placeholder="Root-cause fix note (required before retry)"
+                  className="w-full bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono"
+                />
+                <ActionButton
+                  disabled={isRetrying}
+                  onClick={() => void retryFailedDelivery(sel.id)}
+                >
+                  {isRetrying ? "Retrying..." : "Record & Retry Delivery"}
+                </ActionButton>
+              </div>
+            )}
             <div className="mt-4 text-[10px] font-mono uppercase tracking-wider text-slate-500">Message</div>
             <p className="text-xs text-slate-300 mt-1">{sel.message}</p>
             {sel.security && (

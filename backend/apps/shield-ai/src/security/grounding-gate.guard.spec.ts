@@ -135,5 +135,26 @@ describe('GroundingGateGuard (Differential Risk Tier AR-1 / AR-2 / AR-3 Enforcem
       expect(evalResult.minGroundingThreshold).toBe(0.95);
       expect(evalResult.minPrecisionThreshold).toBe(0.98);
     });
+
+    it('should fail closed when citations are empty or grounding/precision scores are omitted', () => {
+      const emptyCitations = guard.evaluateGrounding({
+        riskTier: 'AR-2',
+        citedSourceRefs: [],
+        allowedSourceRefs: ['ev-1'],
+      });
+      const omittedAll = guard.evaluateGrounding({});
+      const missingReceipt = guard.evaluateGrounding({
+        riskTier: 'AR-3',
+        groundingScore: 0.99,
+        citationPrecision: 0.99,
+      });
+
+      expect(emptyCitations.passed).toBe(false);
+      expect(emptyCitations.actionRequired).toBe(
+        'DIVERT_TO_DETERMINISTIC_FALLBACK',
+      );
+      expect(omittedAll.passed).toBe(false);
+      expect(missingReceipt.passed).toBe(false);
+    });
   });
 });

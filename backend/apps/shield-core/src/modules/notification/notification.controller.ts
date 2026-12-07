@@ -58,6 +58,7 @@ export class NotificationController {
           { recipient_principal_id: 'soc-lead' },
         ],
       },
+      include: { acknowledgements: true },
       orderBy: { created_at: 'desc' },
       take,
     });
@@ -223,10 +224,100 @@ export class NotificationController {
   ) {
     const delivery = await this.prisma.notificationDelivery.findFirst({
       where: { id, tenant_id: requireTenantId(tenantId) },
+      include: { acknowledgements: true },
     });
     if (!delivery)
       throw new NotFoundException(`Notification '${id}' not found`);
     return delivery;
+  }
+
+  @Post('notifications/:notificationId/retry')
+  async retryDeadLettered(
+    @Headers('x-tenant-id') tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('notificationId') id: string,
+    @Body()
+    body: {
+      rootCauseFixNote?: string;
+      escalationOwner?: string;
+    },
+  ) {
+    const tid = requireTenantId(tenantId);
+    const rootCauseFixNote = body?.rootCauseFixNote?.trim();
+    const escalationOwner = (body?.escalationOwner || user?.id || '').trim();
+    if (!rootCauseFixNote) {
+      throw new BadRequestException(
+        'Controlled retry rejected: rootCauseFixNote is required after resolving the delivery error.',
+      );
+    }
+    if (!escalationOwner) {
+      throw new BadRequestException(
+        'Controlled retry rejected: escalationOwner must be recorded before retry.',
+      );
+    }
+
+    const delivery = await this.prisma.notificationDelivery.findFirst({
+      where: { id, tenant_id: tid },
+    });
+    if (!delivery) {
+      throw new NotFoundException(`Notification '${id}' not found`);
+    }
+    if (!['DEAD_LETTERED', 'FAILED'].includes(delivery.status)) {
+      throw new BadRequestException(
+        `Only FAILED or DEAD_LETTERED deliveries may be retried (current status: ${delivery.status}).`,
+      );
+    }
+
+    const now = new Date();
+    const previousStatus = delivery.status;
+    const previousErrorCode = delivery.error_code;
+    const nextAttempt = (delivery.attempt_count || 0) + 1;
+
+    let delivered = false;
+    let nextErrorCode: string | null = null;
+    if ((delivery.channel || '').toUpperCase().includes('EMAIL')) {
+      const sendResult = await this.emailChannel.send({
+        recipientPrincipalId: delivery.recipient_principal_id,
+        subject: `[Controlled Retry #${nextAttempt}] Notification ${delivery.event_id}`,
+        body: `Controlled retry for ${delivery.id}. Escalation owner: ${escalationOwner}. Root-cause note: ${rootCauseFixNote}`,
+      });
+      delivered = sendResult.delivered;
+      nextErrorCode = sendResult.delivered
+        ? null
+        : sendResult.errorCode || 'RETRY_DELIVERY_FAILED';
+    } else {
+      // Non-email channels (e.g. webhook) transition to PROCESSING for worker dispatch; never fabricated as DELIVERED
+      delivered = false;
+      nextErrorCode = null;
+    }
+
+    const nextStatus = (delivery.channel || '').toUpperCase().includes('EMAIL')
+      ? delivered
+        ? 'DELIVERED'
+        : 'FAILED'
+      : 'PROCESSING';
+
+    const updated = await this.prisma.notificationDelivery.update({
+      where: { id: delivery.id },
+      data: {
+        status: nextStatus,
+        attempt_count: nextAttempt,
+        last_attempt_at: now,
+        delivered_at: nextStatus === 'DELIVERED' ? now : delivery.delivered_at,
+        error_code: nextErrorCode,
+      },
+      include: { acknowledgements: true },
+    });
+
+    return {
+      ...updated,
+      previousStatus,
+      previousErrorCode,
+      escalationOwner,
+      rootCauseFixNote,
+      retriedBy: user?.id || escalationOwner,
+      retriedAt: now.toISOString(),
+    };
   }
 
   @Post('notifications/:notificationId/acknowledge')

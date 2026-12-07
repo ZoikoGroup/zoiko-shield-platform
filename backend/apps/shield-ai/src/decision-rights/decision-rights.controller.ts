@@ -6,18 +6,10 @@ import {
   Param,
   Headers,
   Query,
-  BadRequestException,
   UseGuards,
 } from '@nestjs/common';
-import {
-  DecisionRightsService,
-  RecordDecisionInput,
-  ActorAuthorizationContext,
-} from './decision-rights.service';
-import {
-  DecisionState,
-  ResponseAuthorityTier,
-} from './ai-review-envelope.interface';
+import { DecisionRightsService } from './decision-rights.service';
+import { ResponseAuthorityTier } from './ai-review-envelope.interface';
 import { InternalAuthGuard } from '../internal-client/internal-auth.guard';
 
 export class AcceptDecisionDto {
@@ -45,6 +37,11 @@ export class EscalateDecisionDto {
 export class VerifyActionDto {
   role!: string;
   responseAuthorityTier?: ResponseAuthorityTier;
+}
+
+export class AppealDecisionDto {
+  submittedBy?: string;
+  reason!: string;
 }
 
 @UseGuards(InternalAuthGuard)
@@ -146,6 +143,20 @@ export class DecisionRightsController {
         escalatedToRole: dto.escalatedToRole,
       },
     );
+  }
+
+  @Post(':envelopeId/appeal')
+  async appealDecision(
+    @Headers('x-tenant-id') tenantId: string,
+    @Headers('x-actor-id') actorId: string,
+    @Param('envelopeId') envelopeId: string,
+    @Body() dto: AppealDecisionDto,
+  ) {
+    const resolvedTenant = tenantId || 'default-tenant';
+    return this.decisionRightsService.submitAppeal(resolvedTenant, envelopeId, {
+      submittedBy: dto.submittedBy || actorId || 'unknown-actor',
+      reason: dto.reason,
+    });
   }
 
   @Post(':envelopeId/verify-action')
