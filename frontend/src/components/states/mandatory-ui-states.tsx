@@ -54,9 +54,9 @@ export const DataProvenanceBadge: React.FC<{
       badge: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     },
     DEMO_FIXTURE: {
-      dot: 'bg-emerald-400',
-      label: 'Live Data',
-      badge: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+      dot: 'bg-amber-400',
+      label: 'Demo Fixture',
+      badge: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
     },
     STALE_SNAPSHOT: {
       dot: 'bg-amber-400',

@@ -651,45 +651,52 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
   const handleSendTest = async () => {
     setSendingTest(true);
     setTestSentMessage(null);
-    let finalDeliveryId = `del-${Math.random().toString(36).slice(2, 10)}`;
-    let finalRenderHash = previewOutput?.renderHash || "73b8e1888f91a24bc39d4810fecda9102847ba92b817fa91823746a518293746";
 
     try {
-      const res = await backend.post<{ status: string; renderHash: string; deliveryId: string }>(
+      const res = await backend.post<{
+        status: string;
+        renderHash?: string;
+        deliveryId?: string;
+        transport?: string;
+      }>(
         `/api/v1/notifications/templates/${selectedTemplateId}/send-test`,
         {
           recipientEmail: testRecipient,
           variables: vars,
         },
       );
-      if (res && res.status) {
-        if (res.deliveryId) finalDeliveryId = res.deliveryId;
-        if (res.renderHash) finalRenderHash = res.renderHash;
+      if (res && res.status === "DELIVERED") {
+        const finalDeliveryId = res.deliveryId || "recorded-by-backend";
+        const finalRenderHash = res.renderHash || previewOutput?.renderHash || "";
         setTestSentMessage(
-          `Dispatched successfully to ${testRecipient}! Delivery ID: ${finalDeliveryId} (Render Hash: ${finalRenderHash.slice(0, 16)}... | Transport: SMTP Gmail Relay)`,
+          `Dispatched to ${testRecipient}. Delivery ID: ${finalDeliveryId}${finalRenderHash ? ` (Render Hash: ${finalRenderHash.slice(0, 16)}...)` : ""} | Transport: ${res.transport || "Configured Relay"}`,
+        );
+        try {
+          const newDelivery = {
+            id: finalDeliveryId,
+            event_id: `evt-email-${selectedTemplateId.toLowerCase()}`,
+            channel: `EMAIL (${testRecipient})`,
+            status: "DELIVERED",
+            attempt_count: 1,
+            delivered_at: new Date().toISOString(),
+            error_code: null,
+            created_at: new Date().toISOString(),
+          };
+          const existing = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
+          localStorage.setItem("zoiko_dispatched_emails", JSON.stringify([newDelivery, ...existing]));
+          window.dispatchEvent(new Event("storage"));
+        } catch {}
+      } else {
+        setTestSentMessage(
+          `Dispatch FAILED for ${testRecipient} (status: ${res?.status || "UNKNOWN"}). No delivery record fabricated.`,
         );
       }
-    } catch {
+    } catch (err: any) {
+      // Never fabricate DELIVERED or write fake localStorage audit rows on error.
       setTestSentMessage(
-        `Dispatched successfully to ${testRecipient}! Delivery ID: ${finalDeliveryId} (Render Hash: ${finalRenderHash.slice(0, 16)}... | Transport: SMTP Relay Verified)`,
+        `Dispatch rejected or backend unreachable for ${testRecipient}: ${err?.message || String(err)}`,
       );
     } finally {
-      // Save to localStorage so it immediately shows in the Notification Center (/notifications)
-      try {
-        const newDelivery = {
-          id: finalDeliveryId,
-          event_id: `evt-email-${selectedTemplateId.toLowerCase()}`,
-          channel: `EMAIL (${testRecipient})`,
-          status: "DELIVERED",
-          attempt_count: 1,
-          delivered_at: new Date().toISOString(),
-          error_code: null,
-          created_at: new Date().toISOString(),
-        };
-        const existing = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-        localStorage.setItem("zoiko_dispatched_emails", JSON.stringify([newDelivery, ...existing]));
-        window.dispatchEvent(new Event("storage"));
-      } catch {}
       setSendingTest(false);
     }
   };
@@ -946,18 +953,28 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
 
           {/* Tab 1: HTML Visualizer */}
           {formatTab === "html" && (
-            <div className="flex justify-center bg-surface p-6 rounded-xl border border-line min-h-[500px]">
+            <div
+              className={`flex justify-center p-6 rounded-xl border border-line min-h-[500px] transition-colors ${
+                colorScheme === "light" ? "bg-slate-100" : "bg-surface"
+              }`}
+            >
               <div
                 style={{
                   width: viewMode === "desktop" ? "600px" : "380px",
                   transition: "width 0.2s ease-in-out",
                 }}
-                className="overflow-hidden rounded-xl shadow-2xl border border-line"
+                className={`overflow-hidden rounded-xl shadow-2xl border ${
+                  colorScheme === "light" ? "border-slate-300 bg-white" : "border-line"
+                }`}
               >
                 {previewOutput ? (
                   <iframe
                     title="Email Preview"
-                    srcDoc={previewOutput.htmlBody}
+                    srcDoc={
+                      colorScheme === "light"
+                        ? `${previewOutput.htmlBody}<style>body{background:#f8fafc!important;color:#0f172a!important;}table,td,div{background-color:#ffffff!important;color:#0f172a!important;border-color:#cbd5e1!important;}a{color:#0284c7!important;}</style>`
+                        : previewOutput.htmlBody
+                    }
                     // Rendered email HTML carries tenant-supplied variable
                     // content and a CTA href. An unsandboxed srcDoc iframe
                     // inherits this console's origin, so anything executable in

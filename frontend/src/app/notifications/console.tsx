@@ -29,11 +29,19 @@ type NotificationDelivery = {
   id: string;
   event_id: string;
   channel: string;
+  recipient_principal_id?: string;
+  policy_id?: string;
   status: string;
   attempt_count: number;
   delivered_at: string | null;
   error_code: string | null;
   created_at: string;
+  acknowledgements?: Array<{
+    id: string;
+    acknowledgement_type: string;
+    acknowledged_at: string;
+    principal_id: string;
+  }>;
 };
 
 function statusVariant(status: string) {
@@ -209,6 +217,10 @@ export default function NotificationsPage() {
 
   if (isLoading) return <LoadingState message="Loading notifications…" />;
 
+  const isItemAcknowledged = (item: NotificationDelivery) =>
+    item.status === "ACKNOWLEDGED" ||
+    (Array.isArray(item.acknowledgements) && item.acknowledgements.length > 0);
+
   const acknowledgeAll = async () => {
     setError(null);
     try {
@@ -219,29 +231,54 @@ export default function NotificationsPage() {
           localIds = new Set(localDispatched.map((d: any) => String(d.id)));
         }
       } catch {}
-      const pendingServerItems = items.filter(
-        (item) => item.status !== "ACKNOWLEDGED" && !localIds.has(item.id)
+      // Only acknowledge DELIVERED items — never auto-acknowledge FAILED or DEAD_LETTERED records.
+      const eligibleItems = items.filter(
+        (item) => item.status === "DELIVERED" && !isItemAcknowledged(item)
       );
-      await Promise.allSettled(
+      const pendingServerItems = eligibleItems.filter((item) => !localIds.has(item.id));
+      const results = await Promise.allSettled(
         pendingServerItems.map((item) =>
-          backend.post(`/api/v1/notifications/${encodeURIComponent(item.id)}/acknowledge`, {
-            acknowledgementType: "ACKNOWLEDGED",
-          })
+          backend
+            .post(`/api/v1/notifications/${encodeURIComponent(item.id)}/acknowledge`, {
+              acknowledgementType: "ACKNOWLEDGED",
+            })
+            .then(() => item.id)
         )
       );
-      setItems((prev) => prev.map((item) => ({ ...item, status: "ACKNOWLEDGED" })));
+      const succeededIds = new Set<string>();
+      for (const r of results) {
+        if (r.status === "fulfilled") succeededIds.add(r.value);
+      }
+      for (const item of eligibleItems) {
+        if (localIds.has(item.id)) succeededIds.add(item.id);
+      }
+      if (succeededIds.size > 0) {
+        setItems((prev) =>
+          prev.map((item) =>
+            succeededIds.has(item.id) ? { ...item, status: "ACKNOWLEDGED" } : item
+          )
+        );
+      }
+      const failedCount = results.filter((r) => r.status === "rejected").length;
+      if (failedCount > 0) {
+        setError(`${failedCount} acknowledgement(s) were rejected by the backend and remain pending.`);
+      }
       try {
         const localDispatched = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
         if (Array.isArray(localDispatched)) {
           localStorage.setItem(
             "zoiko_dispatched_emails",
-            JSON.stringify(localDispatched.map((d: any) => ({ ...d, status: "ACKNOWLEDGED" })))
+            JSON.stringify(
+              localDispatched.map((d: any) =>
+                succeededIds.has(String(d.id)) ? { ...d, status: "ACKNOWLEDGED" } : d
+              )
+            )
           );
         }
       } catch {}
     } catch (err) {
       setError(
-        `Mark all as read failed: ${err instanceof BackendError ? err.message : String(err)}`
+        `Acknowledge delivered failed: ${err instanceof BackendError ? err.message : String(err)}`
       );
     }
   };
@@ -283,7 +320,7 @@ export default function NotificationsPage() {
           </Link>
           <Button variant="secondary" onClick={() => void acknowledgeAll()}>
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>Mark All Read</span>
+            <span>Acknowledge Delivered</span>
           </Button>
           <Button variant="ghost" onClick={() => void load()}>
             <RefreshCw className="w-4 h-4" />
@@ -330,7 +367,7 @@ export default function NotificationsPage() {
         <div className="space-y-2">
           {items.map((item) => {
             const isEmail = (item.channel || "").toUpperCase().includes("EMAIL");
-            const isAcked = item.status === "ACKNOWLEDGED";
+            const isAcked = isItemAcknowledged(item);
             return (
               <Card key={item.id} variant="cyber" className="p-4">
                 <div className="flex items-start justify-between gap-4">
@@ -355,6 +392,12 @@ export default function NotificationsPage() {
                         <span className={isEmail ? "text-sky-300/90 font-medium" : ""}>
                           channel {item.channel}
                         </span>
+                        {item.recipient_principal_id && (
+                          <span>recipient {item.recipient_principal_id}</span>
+                        )}
+                        {item.policy_id && (
+                          <span>policy {item.policy_id}</span>
+                        )}
                         <span>
                           {item.attempt_count} attempt
                           {item.attempt_count === 1 ? "" : "s"}

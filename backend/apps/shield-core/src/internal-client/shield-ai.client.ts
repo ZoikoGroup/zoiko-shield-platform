@@ -241,6 +241,16 @@ export class ShieldAiClient {
     });
   }
 
+  async appealDecision(
+    tenantId: string,
+    envelopeId: string,
+    dto: any,
+  ): Promise<any> {
+    return this.post(`/api/v1/ai/decisions/${envelopeId}/appeal`, dto, {
+      'x-tenant-id': tenantId,
+    });
+  }
+
   // --- AI Governance & Supply Chain Views ---
   async getInventory(): Promise<any> {
     return this.get(`/api/v1/ai/inventory`);

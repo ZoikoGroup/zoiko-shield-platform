@@ -41800,6 +41800,58 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PostNotificationsByNotificationIdAcknowledgeRequest'
+  /api/v1/notifications/{notificationId}/retry:
+    post:
+      tags:
+        - Notifications
+      summary: >-
+        Perform a controlled retry of a FAILED or DEAD_LETTERED notification after recording the escalation owner and
+        root-cause fix note
+      operationId: postNotificationsByNotificationIdRetry
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Unique notification delivery ID to retry.
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rootCauseFixNote
+              properties:
+                escalationOwner:
+                  type: string
+                rootCauseFixNote:
+                  type: string
+      responses:
+        '201':
+          description: Controlled retry recorded and dispatched or queued.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Missing rootCauseFixNote/escalationOwner or delivery is not FAILED/DEAD_LETTERED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: The referenced notification delivery was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/notifications/webhooks/delivery-status:
     post:
       tags:
@@ -58480,6 +58532,53 @@ paths:
                 type: object
         '401':
           description: Unauthorized
+  /api/v1/ai/decisions/{envelopeId}/appeal:
+    post:
+      summary: Submit an Appeal or Feedback Record on a Spec §16.1 AI Decision Review Envelope
+      operationId: appealAiDecisionRecommendation
+      tags:
+        - AIGovernance
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+        - InternalServiceAuth: []
+      parameters:
+        - name: envelopeId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: x-tenant-id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                submittedBy:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '201':
+          description: Appeal recorded on the Decision Review Envelope
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Validation error (missing reason or actor)
+        '401':
+          description: Unauthorized
+        '404':
+          description: Envelope not found
   /api/v1/ai/decisions/{envelopeId}/verify-action:
     post:
       summary: Verify Whether a Role Is Permitted to Act on an AI Envelope

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PolicyService } from './policy/policy.service';
 import { PromptRegistryService } from '../prompt-registry/prompt-registry.service';
 import { ProviderRegistryService } from '../provider-registry/provider-registry.service';
@@ -10,6 +10,7 @@ import { MemoryPolicyService } from '../memory-policy/memory-policy.service';
 import { AiOutputService } from '../outputs/ai-output.service';
 import { AiKillSwitchService } from '../kill-switch/ai-kill-switch.service';
 import { ShieldCoreClient } from '../internal-client/shield-core.client';
+import { PromptGuardrailService } from '../security/prompt-guardrail.service';
 import {
   AiUnavailableException,
   PolicyDeniedException,
@@ -55,6 +56,7 @@ export class AiGatewayService {
     private readonly kafkaProducer: KafkaProducerService,
     private readonly killSwitch: AiKillSwitchService,
     private readonly shieldCore: ShieldCoreClient,
+    @Optional() private readonly promptGuardrail?: PromptGuardrailService,
   ) {}
 
   async invoke(
@@ -120,6 +122,25 @@ export class AiGatewayService {
 
     const { redacted: redactedContext } =
       this.redactionService.redact(retrievalContext);
+    const { redacted: redactedPurpose } = this.redactionService.redact(
+      context.purpose,
+    );
+
+    if (this.promptGuardrail) {
+      const purposeCheck =
+        this.promptGuardrail.inspectAndSanitize(redactedPurpose);
+      const contextCheck =
+        this.promptGuardrail.inspectAndSanitize(redactedContext);
+      if (purposeCheck.injectionDetected || contextCheck.injectionDetected) {
+        const threats = [
+          ...purposeCheck.detectedThreats,
+          ...contextCheck.detectedThreats,
+        ];
+        throw new PolicyDeniedException(
+          `Request blocked by Model Armor prompt injection guardrail: [${threats.join(', ')}]`,
+        );
+      }
+    }
 
     await this.kafkaProducer.publishEvent(
       CANONICAL_TOPICS.AI_REQUESTED,
@@ -132,7 +153,7 @@ export class AiGatewayService {
     const outputSchema = JSON.parse(prompt.output_schema || '{}');
     const invocationResult = await provider.invoke({
       systemPrompt: prompt.system_prompt_ref,
-      userInput: context.purpose,
+      userInput: redactedPurpose,
       retrievalContext: redactedContext,
       outputSchema,
     });

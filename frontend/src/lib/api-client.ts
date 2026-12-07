@@ -4109,6 +4109,23 @@ export class ZoikoShieldApiClient {
       return res;
     }
 
+    if (res?.reviewEnvelope && res.reviewEnvelope.envelopeId) {
+      const serverEnvelope: AiReviewEnvelope = {
+        ...res.reviewEnvelope,
+        payload: {
+          ...(res.reviewEnvelope.payload || {}),
+          query: res?.originalQuery || params.query,
+          mode: params.mode,
+          summary: String(res?.executiveSummary || ""),
+          huntingReport: res,
+        },
+      };
+      return {
+        summary: String(res?.executiveSummary || res?.summary || "Autonomous threat hunt completed."),
+        envelope: serverEnvelope,
+      };
+    }
+
     const modeUpper = params.mode.toUpperCase();
     const now = String(res?.generatedAt || new Date().toISOString());
     const mitreTags: Array<{ tactic?: string; techniqueId?: string; name?: string }> = Array.isArray(res?.mitreTtpTags)
@@ -4120,7 +4137,7 @@ export class ZoikoShieldApiClient {
     const blast = res?.blastRadiusAssessment || {};
 
     const envelope: AiReviewEnvelope = {
-      envelopeId: String(res?.huntingId || `hunt-${generateUUID().slice(0, 8)}`),
+      envelopeId: String(res?.envelopeId || res?.huntingId || `hunt-${generateUUID().slice(0, 8)}`),
       tenantId: String(res?.tenantId || params.tenantId || currentState.tenant.id),
       environmentId: currentState.tenant.environmentId || "PRODUCTION",
       createdAt: now,
@@ -4138,6 +4155,8 @@ export class ZoikoShieldApiClient {
           type: "FRAMEWORK_SPEC",
           span: t.tactic || "Adversary TTP correlation",
           confidenceScore: 0.94,
+          evidenceTimestamp: now,
+          citationScope: `tenant:${String(res?.tenantId || params.tenantId || currentState.tenant.id)}/mitre:${t.techniqueId || idx}`,
         })),
         ...citations.map((c, idx) => ({
           sourceId: `src-cite-${idx}`,
@@ -4146,6 +4165,8 @@ export class ZoikoShieldApiClient {
           type: "EVIDENCE_DIGEST",
           span: c,
           confidenceScore: 0.95,
+          evidenceTimestamp: now,
+          citationScope: `tenant:${String(res?.tenantId || params.tenantId || currentState.tenant.id)}/evidence:${idx + 1}`,
         })),
       ],
       knownMissingStaleOrConflictingEvidence: {
