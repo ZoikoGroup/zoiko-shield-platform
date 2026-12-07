@@ -9,6 +9,7 @@ import {
   Param,
   UseGuards,
   Header,
+  Headers,
   NotFoundException,
 } from '@nestjs/common';
 import { InternalAuthGuard } from './internal-client/internal-auth.guard';
@@ -148,14 +149,30 @@ export class ShieldAiController {
 
   @UseGuards(InternalAuthGuard)
   @Post('api/v1/ai/copilot/hunt')
-  async threatHunt(@Body() body: ThreatHuntingQueryDto) {
-    return this.threatHuntingService.hunt(body);
+  async threatHunt(
+    @Body() body: ThreatHuntingQueryDto,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-actor-id') actorId?: string,
+  ) {
+    return this.threatHuntingService.hunt({
+      ...body,
+      tenantId: body.tenantId || tenantId || 'default-tenant',
+      analystId: body.analystId || actorId || 'unknown-analyst',
+    });
   }
 
   @UseGuards(InternalAuthGuard)
   @Post('api/v1/ai/threat-hunting/hunt')
-  async threatHuntingHunt(@Body() body: ThreatHuntingQueryDto) {
-    return this.threatHuntingService.hunt(body);
+  async threatHuntingHunt(
+    @Body() body: ThreatHuntingQueryDto,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-actor-id') actorId?: string,
+  ) {
+    return this.threatHuntingService.hunt({
+      ...body,
+      tenantId: body.tenantId || tenantId || 'default-tenant',
+      analystId: body.analystId || actorId || 'unknown-analyst',
+    });
   }
 
   @UseGuards(InternalAuthGuard)

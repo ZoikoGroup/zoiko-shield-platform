@@ -367,47 +367,27 @@ export default function AiGovernancePage() {
     }, 400);
   };
 
-  const handleEnvelopeTransition = (envId: string, transition: DecisionTransition, notes: string = "Verified by operator") => {
-    setEnvelopes((prev) =>
-      prev.map((e) =>
-        e.envelopeId === envId
-          ? {
-              ...e,
-              controls: {
-                ...e.controls,
-                state: transition === "ACCEPT" ? "ACCEPTED" : transition === "MODIFY" ? "MODIFIED" : transition === "REJECT" ? "REJECTED" : "ESCALATED",
-              },
-              humanDecisionAndRationale: {
-                decidedBy: state?.session?.fullName || "Lead Security Analyst",
-                decision: transition,
-                rationale: notes,
-                decidedAt: new Date().toISOString(),
-              },
-            }
-          : e
-      )
-    );
-    if (selectedEnvelope && selectedEnvelope.envelopeId === envId) {
-      setSelectedEnvelope((prev) =>
-        prev
-          ? {
-              ...prev,
-              controls: {
-                ...prev.controls,
-                state: transition === "ACCEPT" ? "ACCEPTED" : transition === "MODIFY" ? "MODIFIED" : transition === "REJECT" ? "REJECTED" : "ESCALATED",
-              },
-              humanDecisionAndRationale: {
-                decidedBy: state.session.fullName,
-                decision: transition,
-                rationale: notes,
-                decidedAt: new Date().toISOString(),
-              },
-            }
-          : null
-      );
+  const handleEnvelopeTransition = async (envId: string, transition: DecisionTransition, notes: string = "Verified by operator") => {
+    const actor = state?.session?.fullName || state?.session?.email || "Authenticated Operator";
+    try {
+      const result = await ZoikoShieldApiClient.recordReviewDecision({
+        envelopeId: envId,
+        decision: transition,
+        decidedBy: actor,
+        rationale: notes,
+        modifiedContent: transition === "MODIFY" ? notes : undefined,
+        escalatedToRole: transition === "ESCALATE" ? "CISO" : undefined,
+      });
+      const updated = result.envelope;
+      setEnvelopes((prev) => prev.map((e) => (e.envelopeId === envId ? updated : e)));
+      if (selectedEnvelope && selectedEnvelope.envelopeId === envId) {
+        setSelectedEnvelope(updated);
+      }
+      setEnvelopeActionMsg(`✅ Envelope ${envId} transitioned to ${transition} (recorded by ${actor})`);
+    } catch (err: any) {
+      setEnvelopeActionMsg(`⚠️ Decision NOT recorded for ${envId}: ${err?.message || "Backend rejected transition"}`);
     }
-    setEnvelopeActionMsg(`✅ Envelope ${envId} transitioned to ${transition}`);
-    setTimeout(() => setEnvelopeActionMsg(null), 3500);
+    setTimeout(() => setEnvelopeActionMsg(null), 5000);
   };
 
   // Declare Incident Form State
@@ -1286,6 +1266,10 @@ export default function AiGovernancePage() {
                               <span className="text-cyan-300">{((src.confidence ?? src.confidenceScore ?? 1) * 100).toFixed(1)}% Confidence</span>
                             </div>
                             <p className="text-slate-300 font-sans text-xs">&quot;{src.exactSpan}&quot;</p>
+                            <div className="flex flex-wrap gap-3 text-[10px] text-slate-500">
+                              <span>Timestamp: {src.evidenceTimestamp || "Not recorded"}</span>
+                              <span>Scope: {src.citationScope || "Not recorded"}</span>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1303,7 +1287,7 @@ export default function AiGovernancePage() {
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-1.5">
-                        <span className="font-bold text-cyan-400 text-[11px]">4. CALIBRATED CONFIDENCE</span>
+                        <span className="font-bold text-cyan-400 text-[11px]">4. CALIBRATED CONFIDENCE &amp; UNCERTAINTY</span>
                         <div className="flex items-center justify-between">
                           <span className="text-xl font-bold text-emerald-400">
                             {(selectedEnvelope.calibratedConfidenceAndUncertainty.score * 100).toFixed(1)}%
@@ -1313,6 +1297,13 @@ export default function AiGovernancePage() {
                         <p className="text-[10px] text-slate-400 leading-tight">
                           {selectedEnvelope.calibratedConfidenceAndUncertainty.calibrationBasis}
                         </p>
+                        {(selectedEnvelope.calibratedConfidenceAndUncertainty.uncertaintyFactors || []).length > 0 && (
+                          <ul className="list-disc pl-4 text-[10px] text-amber-300/90 space-y-0.5">
+                            {selectedEnvelope.calibratedConfidenceAndUncertainty.uncertaintyFactors.map((u, uIdx) => (
+                              <li key={uIdx}>{u}</li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     </div>
 
@@ -1321,9 +1312,10 @@ export default function AiGovernancePage() {
                       <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-1.5">
                         <span className="font-bold text-cyan-400 text-[11px]">5. ALTERNATIVE HYPOTHESES / ACTIONS</span>
                         {(selectedEnvelope.alternativeHypothesesOrActions || []).map((alt, aIdx) => (
-                          <div key={aIdx} className="text-[11px] text-slate-300">
+                          <div key={aIdx} className="text-[11px] text-slate-300 space-y-0.5">
                             <div className="font-bold text-white">{alt.title}</div>
-                            <div className="text-slate-400">{alt.tradeOffs}</div>
+                            {alt.rationale && <div className="text-slate-300">{alt.rationale}</div>}
+                            <div className="text-slate-400">{alt.tradeOffs || alt.tradeOff}</div>
                           </div>
                         ))}
                       </div>
@@ -1333,15 +1325,18 @@ export default function AiGovernancePage() {
                         <div className="text-[11px] text-slate-300 space-y-0.5">
                           <div>Blast Radius: <strong className="text-slate-200">{selectedEnvelope.expectedImpactAndReversibility.blastRadius}</strong></div>
                           <div>Reversible: <strong className="text-emerald-400">{selectedEnvelope.expectedImpactAndReversibility.isReversible ? "YES" : "NO"}</strong> ({selectedEnvelope.expectedImpactAndReversibility.reversibilityTier})</div>
+                          <div>Compensation Plan: <strong className="text-slate-300">{selectedEnvelope.expectedImpactAndReversibility.compensationPlan || "Not specified"}</strong></div>
                         </div>
                       </div>
                     </div>
 
-                    {/* Fields 7, 8, 9, 10: Authority, Controls & Recorded Human Decision */}
+                    {/* Fields 7, 8 & 9: Authority, Controls & Recorded Human Decision */}
                     <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-2">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-cyan-400">7-10. HUMAN DECISION CONTROLS &amp; APPEAL ROUTE</span>
-                        <span className="text-slate-400">Required Role: {selectedEnvelope.requiredAuthorityAndApprovals.requiredRole} ({selectedEnvelope.requiredAuthorityAndApprovals.responseAuthorityTier})</span>
+                      <div className="flex items-center justify-between text-[11px] flex-wrap gap-2">
+                        <span className="font-bold text-cyan-400">7–9. REQUIRED AUTHORITY, CONTROLS &amp; RECORDED DECISION</span>
+                        <span className="text-slate-400">
+                          Required Role: {selectedEnvelope.requiredAuthorityAndApprovals.requiredRole} ({selectedEnvelope.requiredAuthorityAndApprovals.responseAuthorityTier}) · Dual Approval: {selectedEnvelope.requiredAuthorityAndApprovals.dualApproverRequired ? "Required" : "Single"}
+                        </span>
                       </div>
 
                       {selectedEnvelope.humanDecisionAndRationale.decision ? (
@@ -1351,6 +1346,9 @@ export default function AiGovernancePage() {
                             <span className="text-slate-400 text-[10px]">{selectedEnvelope.humanDecisionAndRationale.decidedAt}</span>
                           </div>
                           <p className="text-slate-300">By: {selectedEnvelope.humanDecisionAndRationale.decidedBy} — &quot;{selectedEnvelope.humanDecisionAndRationale.rationale}&quot;</p>
+                          {selectedEnvelope.humanDecisionAndRationale.evidenceRef && (
+                            <p className="text-[10px] text-slate-400">Evidence Ref: {selectedEnvelope.humanDecisionAndRationale.evidenceRef}</p>
+                          )}
                         </div>
                       ) : (
                         <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2 text-xs">
@@ -1359,7 +1357,7 @@ export default function AiGovernancePage() {
                             <Button
                               variant="primary"
                               size="sm"
-                              onClick={() => handleEnvelopeTransition(selectedEnvelope.envelopeId, "ACCEPT", "Signed off under §16.1 authority")}
+                              onClick={() => void handleEnvelopeTransition(selectedEnvelope.envelopeId, "ACCEPT", "Signed off under §16.1 authority")}
                               className="bg-emerald-600 hover:bg-emerald-500 text-white"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1368,27 +1366,41 @@ export default function AiGovernancePage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleEnvelopeTransition(selectedEnvelope.envelopeId, "MODIFY", "Modified containment scope")}
+                              onClick={() => void handleEnvelopeTransition(selectedEnvelope.envelopeId, "MODIFY", "Modified containment scope")}
                             >
                               <span>MODIFY SCOPE</span>
                             </Button>
                             <Button
                               variant="danger"
                               size="sm"
-                              onClick={() => handleEnvelopeTransition(selectedEnvelope.envelopeId, "REJECT", "Operator rejected proposal")}
+                              onClick={() => void handleEnvelopeTransition(selectedEnvelope.envelopeId, "REJECT", "Operator rejected proposal")}
                             >
                               <span>REJECT</span>
                             </Button>
                             <Button
                               variant="ai"
                               size="sm"
-                              onClick={() => handleEnvelopeTransition(selectedEnvelope.envelopeId, "ESCALATE", "Escalated to Lead CISO")}
+                              onClick={() => void handleEnvelopeTransition(selectedEnvelope.envelopeId, "ESCALATE", "Escalated to Lead CISO")}
                             >
                               <span>ESCALATE TO CISO</span>
                             </Button>
                           </div>
                         </div>
                       )}
+                    </div>
+
+                    {/* Field 10: Appeal & Feedback Route */}
+                    <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/90 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-cyan-400">10. APPEAL &amp; FEEDBACK ROUTE</span>
+                        <span className="text-slate-400">
+                          Customer-Affecting: {selectedEnvelope.appealOrFeedbackRoute?.customerAffecting ? "YES" : "NO"}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-300 space-y-0.5">
+                        <div>Appeal Endpoint: <strong className="text-cyan-300">{selectedEnvelope.appealOrFeedbackRoute?.appealUrl || "Not configured"}</strong></div>
+                        <div>Feedback Channel: <strong className="text-slate-200">{selectedEnvelope.appealOrFeedbackRoute?.feedbackChannel || "Not configured"}</strong></div>
+                      </div>
                     </div>
                   </div>
                 </Card>

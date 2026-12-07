@@ -580,6 +580,8 @@ export interface DecisionSourceSpan {
   documentRef?: string;
   confidence?: number;
   confidenceScore?: number;
+  evidenceTimestamp?: string;
+  citationScope?: string;
 }
 
 export interface EvidenceCompletenessState {
@@ -649,6 +651,13 @@ export interface AppealOrFeedbackRoute {
   appealUrl: string;
   feedbackChannel: string;
   customerAffecting: boolean;
+  appeals?: Array<{
+    appealId: string;
+    submittedBy: string;
+    reason: string;
+    submittedAt: string;
+    status: 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED';
+  }>;
 }
 
 export interface AiReviewEnvelope<T = any> {

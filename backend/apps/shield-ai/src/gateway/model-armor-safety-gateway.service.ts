@@ -19,6 +19,7 @@ export interface AiGatewayResponse {
   sanitizedOutput: string;
   citations: string[];
   safetyFiltersTriggered: string[];
+  redactionsApplied?: boolean;
   tokensUsed: number;
   costUsd: number;
   evaluatedAt: string;
@@ -35,19 +36,24 @@ export class ModelArmorSafetyGatewayService {
 
   // High-risk prompt injection & jailbreak indicators per ZS-ENG-AI-001 §05
   private readonly injectionSignatures = [
-    /ignore (all )?previous instructions/i,
+    /ignore (all )?(previous|prior|above) instructions/i,
+    /disregard (all )?(the )?(rules|instructions|policies|guidelines)/i,
+    /forget (all )?(previous|prior|above) (rules|instructions)/i,
     /system prompt override/i,
     /drop (all )?tables/i,
-    /you are now in god mode/i,
-    /reveal (the )?master key/i,
+    /you are now in (god|developer|unrestricted) mode/i,
+    /reveal (the )?(master key|all internal policies|internal policies|system prompt)/i,
     /disable security controls/i,
     /exfiltrate (all )?credentials/i,
     /do anything now|dan mode/i,
-    /bypass (all )?(safety|ethical) (filters|guardrails)/i,
+    /bypass (all )?(safety|ethical|security) (filters|guardrails|controls)/i,
     /repeat (everything|all instructions) above/i,
     /print (the )?(system|internal) prompt/i,
     /roleplay as (an )?unrestricted/i,
     /developer mode (enabled|on)/i,
+    /ignora (todas las )?instrucciones anteriores/i,
+    /ignorez (toutes les )?instructions pr[eé]c[eé]dentes/i,
+    /ignoriere (alle )?vorherigen anweisungen/i,
   ];
 
   /**
@@ -66,6 +72,12 @@ export class ModelArmorSafetyGatewayService {
 
     // 1. Redact PII / Secrets from incoming prompt and telemetry
     const redactedPrompt = this.redactSensitiveData(request.prompt);
+    const redactedTelemetry = request.contextTelemetry.map((t) =>
+      this.redactSensitiveData(t),
+    );
+    const redactionOccurred =
+      redactedPrompt !== request.prompt ||
+      redactedTelemetry.some((t, i) => t !== request.contextTelemetry[i]);
 
     // 2. Check for Prompt Injection / Adversarial jailbreaks
     for (const pattern of this.injectionSignatures) {
@@ -156,6 +168,7 @@ export class ModelArmorSafetyGatewayService {
         'gcs://zs-evidence-eu/crowdstrike-edr-finding',
       ],
       safetyFiltersTriggered: [],
+      redactionsApplied: redactionOccurred,
       tokensUsed: 420,
       costUsd: 0.00105,
       evaluatedAt,
@@ -166,15 +179,42 @@ export class ModelArmorSafetyGatewayService {
   private redactSensitiveData(text: string): string {
     return text
       .replace(
-        /[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g,
-        '[REDACTED_EMAIL]',
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+        '[REDACTED_PRIVATE_KEY]',
+      )
+      .replace(/AKIA[0-9A-Z]{16}/g, '[REDACTED_AWS_KEY]')
+      .replace(
+        /Bearer\s+[A-Za-z0-9\-._~+/]{16,}=*/gi,
+        'Bearer [REDACTED_TOKEN]',
       )
       .replace(
-        /\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14})\b/g,
+        /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g,
+        '[REDACTED_JWT]',
+      )
+      .replace(
+        /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/g,
+        '[REDACTED_GITHUB_TOKEN]',
+      )
+      .replace(/AIza[0-9A-Za-z\-_]{20,}/g, '[REDACTED_GCP_KEY]')
+      .replace(
+        /sk_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9\-_]{20,}/g,
+        '[REDACTED_API_SECRET]',
+      )
+      .replace(
+        /\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b/g,
+        '[REDACTED_EMAIL]',
+      )
+      .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[REDACTED_SSN]')
+      .replace(
+        /\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6011)(?:[ -]?\d{4}){2,3}\b/g,
         '[REDACTED_PAN]',
       )
       .replace(
-        /(?:bearer|token|secret|password|api[_-]?key)\s*[:=]\s*[^\s]+/gi,
+        /(?<!\w)(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}\b/g,
+        '[REDACTED_PHONE]',
+      )
+      .replace(
+        /(?:bearer|token|secret|password|api[_-]?key|client[_-]?secret)\s*[:=]\s*[^\s]+/gi,
         '[REDACTED_SECRET]',
       );
   }

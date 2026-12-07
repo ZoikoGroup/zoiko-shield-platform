@@ -239,18 +239,24 @@ export class ProductionEmailTemplateEngine {
       );
     }
 
-    // Security Gate: Check for accidental leak of secrets/credentials in any variable
-    const allVarValues = [
+    // Security Gate: Check for accidental leak of secrets/credentials in any variable bag
+    const dynamicContextValues = Object.values(
+      ((input as any).dynamicContext as Record<string, unknown>) || {},
+    );
+    const allVarRawValues = [
       input.recipientFirstName,
       input.referenceId,
       input.statusLabel,
       input.actorDisplayName,
       input.objectDisplayReference,
+      input.actionUrl,
       ...Object.values(input.extraVariables || {}),
+      ...dynamicContextValues,
     ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
+      .filter((v) => v !== undefined && v !== null)
+      .map((v) => (typeof v === 'string' ? v : JSON.stringify(v)))
+      .join(' ');
+    const allVarValues = allVarRawValues.toLowerCase();
 
     const forbiddenPatterns = [
       'bearer ',
@@ -264,6 +270,27 @@ export class ProductionEmailTemplateEngine {
       if (allVarValues.includes(pattern.toLowerCase())) {
         throw new BadRequestException(
           `Security Release Gate Violation: Render rejected due to detected secret or raw key material matching '${pattern}'.`,
+        );
+      }
+    }
+
+    const forbiddenSecretRegexes: Array<{ label: string; regex: RegExp }> = [
+      { label: 'AWS_ACCESS_KEY', regex: /AKIA[0-9A-Z]{16}/ },
+      {
+        label: 'GITHUB_TOKEN',
+        regex:
+          /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/,
+      },
+      { label: 'GCP_API_KEY', regex: /AIza[0-9A-Za-z\-_]{20,}/ },
+      {
+        label: 'JWT_TOKEN',
+        regex: /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/,
+      },
+    ];
+    for (const { label, regex } of forbiddenSecretRegexes) {
+      if (regex.test(allVarRawValues)) {
+        throw new BadRequestException(
+          `Security Release Gate Violation: Render rejected due to detected secret or raw key material matching '${label}'.`,
         );
       }
     }

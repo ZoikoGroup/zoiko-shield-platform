@@ -7,6 +7,7 @@ import { Card } from "@/ui/Card";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { ZoikoShieldApiClient } from "@/lib/api-client";
+import { useDemoState } from "@/lib/demo-state";
 import {
   Sparkles,
   ShieldCheck,
@@ -42,6 +43,11 @@ export const AiSummaryPanel: React.FC<AiSummaryPanelProps> = ({
   onGenerateSuccess,
   onDecisionSuccess,
 }) => {
+  const [demoState] = useDemoState();
+  const operatorIdentity =
+    demoState?.session?.fullName ||
+    demoState?.session?.email ||
+    "Authenticated Operator";
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
   const [activeModalAction, setActiveModalAction] = useState<DecisionTransition | null>(null);
@@ -74,7 +80,7 @@ export const AiSummaryPanel: React.FC<AiSummaryPanelProps> = ({
 
     try {
       const updated = await ZoikoShieldApiClient.recordDecisionRightsAction(envelopeId, action, {
-        decidedBy: "Sarah Chen (Lead Analyst)",
+        decidedBy: operatorIdentity,
         rationale: decisionRationale || `Analyst executed ${action} for investigation synthesis`,
         modifiedContent: action === "MODIFY" ? modifiedText : undefined,
         escalatedToRole: action === "ESCALATE" ? escalateRole : undefined,
@@ -96,9 +102,9 @@ export const AiSummaryPanel: React.FC<AiSummaryPanelProps> = ({
 
   const humanDecision = currentEnvelope?.humanDecisionAndRationale || (aiSummary?.status === "ACCEPTED" || aiSummary?.status === "REJECTED" ? {
     decision: (aiSummary.status === "ACCEPTED" ? "ACCEPT" : "REJECT") as DecisionTransition,
-    decidedBy: "Sarah Chen (Lead Analyst)",
-    rationale: aiSummary.rationale || "Verified against cryptographic Merkle evidence",
-    evidenceRef: "ev-ai-dec-legacy",
+    decidedBy: operatorIdentity,
+    rationale: aiSummary.rationale || "Recorded human review decision",
+    evidenceRef: undefined,
   } : undefined);
 
   return (

@@ -1294,12 +1294,12 @@ export default function CopilotPage() {
               </div>
             </div>
 
-            {/* Field 2: Grounded Source Spans (Zero Hallucination) */}
+            {/* Field 2: Grounded Source Spans */}
             <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800/90 space-y-1.5">
               <span className="text-[10px] font-mono text-cyan-400 font-bold uppercase block">
-                2. Sources & Exact Supporting Spans (Zero Hallucination)
+                2. Sources &amp; Exact Supporting Spans (Verify Timestamps &amp; Scope)
               </span>
-              <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                 {(activeEnvelope.sourcesAndSpans || []).map((s, idx) => (
                   <div
                     key={idx}
@@ -1315,6 +1315,10 @@ export default function CopilotPage() {
                     </div>
                     <div className="text-slate-300 text-[10px] font-mono border-l-2 border-cyan-500/40 pl-1.5 line-clamp-2">
                       &ldquo;{s.exactSpan || s.span}&rdquo;
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-[9px] text-slate-500 pt-0.5">
+                      <span>Time: {s.evidenceTimestamp || "Not recorded"}</span>
+                      <span>Scope: {s.citationScope || "Not recorded"}</span>
                     </div>
                   </div>
                 ))}

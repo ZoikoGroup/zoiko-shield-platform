@@ -38,6 +38,8 @@ export interface DecisionSourceSpan {
   version?: number;
   exactSpan: string;
   confidence: number;
+  evidenceTimestamp?: string;
+  citationScope?: string;
 }
 
 export interface EvidenceCompletenessState {
@@ -87,10 +89,19 @@ export interface RecordedHumanDecision {
   evidenceRef?: string;
 }
 
+export interface DecisionAppealRecord {
+  appealId: string;
+  submittedBy: string;
+  reason: string;
+  submittedAt: string;
+  status: 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED';
+}
+
 export interface AppealOrFeedbackRoute {
   appealUrl: string; // [derived]
   feedbackChannel: string;
   customerAffecting: boolean;
+  appeals?: DecisionAppealRecord[];
 }
 
 /**

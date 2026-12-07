@@ -211,6 +211,20 @@ export class AiProxyController {
     });
   }
 
+  @Post('decisions/:envelopeId/appeal')
+  async appealDecision(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('envelopeId') envelopeId: string,
+    @Body() dto: any,
+  ) {
+    const tenantId = requireTenantId(headerTenantId, user?.tenantId);
+    return this.shieldAiClient.appealDecision(tenantId, envelopeId, {
+      ...dto,
+      submittedBy: dto.submittedBy || user?.id,
+    });
+  }
+
   // ==========================================
   // AI System Inventory & Governance Views
   // ==========================================

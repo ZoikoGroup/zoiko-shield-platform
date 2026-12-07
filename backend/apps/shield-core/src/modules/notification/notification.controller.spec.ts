@@ -115,4 +115,23 @@ describe('NotificationController', () => {
       NotFoundException,
     );
   });
+
+  it('includes persisted acknowledgements when listing notifications', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const { controller } = build({ findMany });
+    await controller.list('tenant-1', user, '10');
+    expect(findMany.mock.calls[0][0].include).toEqual({
+      acknowledgements: true,
+    });
+  });
+
+  it('requires rootCauseFixNote before allowing controlled DLQ retry', async () => {
+    const { controller } = build();
+    await expect(
+      controller.retryDeadLettered('tenant-1', user, 'dlq-1', {
+        escalationOwner: 'soc-lead',
+        rootCauseFixNote: '   ',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });

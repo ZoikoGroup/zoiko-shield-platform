@@ -78,8 +78,10 @@ export class GroundingGateGuard implements CanActivate {
   public static readonly DEFAULT_MIN_CITATION_PRECISION = 0.9;
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
-    const body: GroundingGatePayload = request.body || {};
+    const request = context
+      .switchToHttp()
+      .getRequest<{ body?: GroundingGatePayload }>();
+    const body: GroundingGatePayload = request?.body ?? {};
 
     const evaluation = this.evaluateGrounding(body);
 
@@ -117,7 +119,7 @@ export class GroundingGateGuard implements CanActivate {
 
     const blockingReasons: string[] = [];
 
-    // Calculate citation precision if source refs are provided
+    // Calculate citation precision if source refs are provided (fail-closed when omitted or empty)
     let precision = payload.citationPrecision;
     if (
       precision === undefined &&
@@ -125,7 +127,7 @@ export class GroundingGateGuard implements CanActivate {
       payload.allowedSourceRefs
     ) {
       if (payload.citedSourceRefs.length === 0) {
-        precision = 1.0;
+        precision = 0;
       } else {
         const allowedSet = new Set(payload.allowedSourceRefs);
         const validCount = payload.citedSourceRefs.filter((ref) =>
@@ -134,11 +136,19 @@ export class GroundingGateGuard implements CanActivate {
         precision = validCount / payload.citedSourceRefs.length;
       }
     }
-    precision = precision ?? 1.0;
+    if (precision === undefined) {
+      precision = 0;
+      blockingReasons.push(
+        `[${riskTier}] Citation precision and verifiable source references are required (fail-closed)`,
+      );
+    }
 
     let grounding = payload.groundingScore;
     if (grounding === undefined) {
-      grounding = precision;
+      grounding = 0;
+      blockingReasons.push(
+        `[${riskTier}] Grounding score is required and cannot default to pass (fail-closed)`,
+      );
     }
 
     // 1. Check Grounding Score against Risk Tier
@@ -155,10 +165,10 @@ export class GroundingGateGuard implements CanActivate {
       );
     }
 
-    // 3. For AR-3: Check Simulation Receipt requirement
+    // 3. For AR-3: Check Simulation Receipt requirement (fail-closed unless explicitly true)
     if (
       tierConfig.requiresSimulationReceipt &&
-      payload.hasSimulationReceipt === false
+      payload.hasSimulationReceipt !== true
     ) {
       blockingReasons.push(
         `[${riskTier}] Autonomous action requires pre-execution sandboxed simulation receipt`,
