@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 const post = vi.fn();
 vi.mock("@/lib/backend", () => ({ backend: { post: (...a: unknown[]) => post(...a) } }));
 
-import ProposeActionForm, { ACTIONS, looksLikeIp, problemWith } from "@/components/customer/ProposeActionForm";
+import ProposeActionForm, { ACTIONS, CUSTOM_ACTION, CUSTOM_VALUE, looksLikeIp, problemWith } from "@/components/customer/ProposeActionForm";
 
 const incident = (over: object = {}) => ({ id: "case-1", status: "NEW", severity: "HIGH", ...over }) as any;
 const open = () => fireEvent.click(screen.getByText("+ Propose a response action"));
@@ -119,5 +119,36 @@ describe("ProposeActionForm", () => {
   it("offers nothing on a closed incident", () => {
     render(<ProposeActionForm incident={incident({ status: "CLOSED" })} onProposed={() => {}} />);
     expect(screen.queryByText("+ Propose a response action")).toBeNull();
+  });
+
+  it("lets a person enter their own action name, field and value", async () => {
+    const onProposed = vi.fn();
+    render(<ProposeActionForm incident={incident()} onProposed={onProposed} />);
+    open();
+    fireEvent.change(screen.getByLabelText("Action"), { target: { value: CUSTOM_VALUE } });
+    fireEvent.change(screen.getByLabelText("Action name"), { target: { value: "  Block account " } });
+    fireEvent.change(screen.getByLabelText("Field"), { target: { value: "Email address" } });
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: " mallory@example.com " } });
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Pushed from an unknown account" } });
+    fireEvent.click(screen.getByText("Propose action"));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/v1/cases/case-1/response-proposals", {
+        targetType: "Email address",
+        targetId: "mallory@example.com",
+        actionType: "Block account",
+        reason: "Pushed from an unknown account",
+        recommendationSource: "HUMAN",
+        reversible: false,
+      }),
+    );
+    expect(onProposed).toHaveBeenCalledWith(expect.stringContaining("Proposed: Block account."));
+  });
+
+  it("asks for the action name and field before a custom action can be sent", () => {
+    const custom = { name: "", field: "" };
+    expect(problemWith(CUSTOM_ACTION, "v", "long enough reason", custom)).toMatch(/Name the action/);
+    expect(problemWith(CUSTOM_ACTION, "v", "long enough reason", { name: "Block", field: "" })).toMatch(/Say what the value is/);
+    expect(problemWith(CUSTOM_ACTION, "", "long enough reason", { name: "Block", field: "Email" })).toMatch(/Say what it applies to/);
+    expect(problemWith(CUSTOM_ACTION, "v", "long enough reason", { name: "Block", field: "Email" })).toBeNull();
   });
 });

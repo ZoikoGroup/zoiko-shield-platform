@@ -31,6 +31,7 @@ import {
 import { DataProvenanceBadge } from "@/components/states/mandatory-ui-states";
 import { useDemoState } from "@/lib/demo-state";
 import { backend, asList } from "@/lib/backend";
+import { isActiveCaseStatus } from "@/lib/incident-status";
 import { useEventCount } from "@/lib/use-event-count";
 import {
   DataProvenanceState,
@@ -458,7 +459,7 @@ export function CustomerDashboardView() {
     try {
       const [alertsRes, casesRes, findingsSummaryRes, assetsRes, controlsRes] = await Promise.allSettled([
         backend.get<any[]>("/api/v1/alerts?limit=10"),
-        backend.get<any[]>("/api/v1/cases?limit=10"),
+        backend.get<any[]>("/api/v1/cases?limit=50"),
         backend.get<any>("/api/v1/findings/summary"),
         backend.get<any>("/api/v1/context/assets?limit=200"),
         backend.get<any[]>("/api/v1/control-evaluations"),
@@ -526,13 +527,7 @@ export function CustomerDashboardView() {
         const rawCases = asList<any>(casesRes.value);
         backendLive = true;
         if (rawCases.length > 0) {
-          const openCases = rawCases.filter(
-            (c: any) =>
-              c.status === "OPEN" ||
-              c.status === "NEW" ||
-              c.status === "INVESTIGATING" ||
-              c.status === "TRIAGED"
-          );
+          const openCases = rawCases.filter((c: any) => isActiveCaseStatus(c.status));
           setLiveIncidentsCount(openCases.length);
           const crit = openCases.filter(
             (c: any) => (c.severity || "").toUpperCase() === "CRITICAL"

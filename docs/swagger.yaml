@@ -35731,6 +35731,83 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
       operationId: getCasesByCaseIdResponseProposals
+  /api/v1/response-proposals:
+    get:
+      tags:
+        - ResponseProposals
+      summary: List response proposals for the tenant
+      description: >-
+        Returns every response action proposal in this tenant, newest first, whatever its status or case. Each
+        proposal carries the decisions made on it (who, what, why and when). The list is capped at 200.
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+          description: Maximum number of proposals to return.
+      responses:
+        '200':
+          description: Tenant-scoped proposal list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - statusCode
+                  - tenantId
+                  - proposals
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  tenantId:
+                    type: string
+                    format: uuid
+                  proposals:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/PostCasesByCaseIdResponseProposalsResponse/properties/data'
+                        - type: object
+                          properties:
+                            approvals:
+                              type: array
+                              description: Decisions made on this proposal, oldest first.
+                              items:
+                                type: object
+                                properties:
+                                  approver_id:
+                                    type: string
+                                  decision:
+                                    type: string
+                                    example: APPROVED
+                                  reason:
+                                    type: string
+                                    nullable: true
+                                  approved_at:
+                                    type: string
+                                    format: date-time
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: No active tenant membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: getResponseProposals
   /api/v1/response-proposals/{proposalId}:
     get:
       tags:
