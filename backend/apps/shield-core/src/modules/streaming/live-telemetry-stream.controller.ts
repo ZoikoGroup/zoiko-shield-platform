@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Body,
   Headers,
   Query,
+  Req,
   Sse,
   HttpCode,
   HttpStatus,
@@ -32,16 +34,54 @@ export class LiveTelemetryStreamController {
    */
   @Sse('events')
   streamEvents(
+    @Req() req: { user?: { tenantId?: string; role?: string; isSuperAdmin?: boolean; roles?: string[] } },
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('tenantId') queryTenantId?: string,
     @Query('superAdmin') isSuperAdminQuery?: string,
   ): Observable<MessageEvent> {
-    const tenantId = headerTenantId || queryTenantId || 'tenant-default';
-    const isSuperAdmin = isSuperAdminQuery === 'true';
+    const user = req?.user;
+    const isPlatformSuperAdmin =
+      user?.isSuperAdmin === true ||
+      user?.role === 'SUPER_ADMIN' ||
+      (Array.isArray(user?.roles) && user.roles.includes('SUPER_ADMIN'));
+
+    // E01: Never trust untrusted ?superAdmin=true from a non-super-admin principal
+    if (isSuperAdminQuery === 'true' && !isPlatformSuperAdmin) {
+      throw new ForbiddenException(
+        'Super-admin telemetry stream requires verified SUPER_ADMIN principal claims.',
+      );
+    }
+
+    const requestedTenant = headerTenantId || queryTenantId;
+    const authenticatedTenant = user?.tenantId;
+
+    if (!isPlatformSuperAdmin) {
+      if (!authenticatedTenant) {
+        throw new ForbiddenException(
+          'Authenticated tenant context is required for telemetry streaming.',
+        );
+      }
+      if (requestedTenant && requestedTenant !== authenticatedTenant) {
+        throw new ForbiddenException(
+          'Cross-tenant telemetry stream request denied.',
+        );
+      }
+      return this.streamService.subscribeTenantStream(
+        authenticatedTenant,
+        false,
+      ) as Observable<MessageEvent>;
+    }
+
+    const resolvedTenant = requestedTenant || authenticatedTenant;
+    if (!resolvedTenant && isSuperAdminQuery !== 'true') {
+      throw new BadRequestException(
+        'Explicit tenantId or superAdmin=true is required for platform operator stream.',
+      );
+    }
 
     return this.streamService.subscribeTenantStream(
-      tenantId,
-      isSuperAdmin,
+      resolvedTenant || 'platform',
+      isSuperAdminQuery === 'true',
     ) as Observable<MessageEvent>;
   }
 

@@ -130,17 +130,20 @@ export default function TeamPage() {
   };
 
   const handleAcceptInviteAsInvitee = async (inv: any) => {
-    setAcceptingToken(inv.token);
+    setAcceptingToken(inv.token || inv.id);
+    setInviteError(null);
     try {
-      // 1. Authenticate identity as the invited user per @CurrentUser() requirement on shield-core
-      await ZoikoShieldApiClient.login(inv.invitedEmail, "demo-password");
-      // 2. Accept the invitation
+      if (!inv.token) {
+        throw new Error(
+          "Raw invitation tokens are not exposed in the operator UI. The invitee must accept using the link delivered to their email.",
+        );
+      }
       await ZoikoShieldApiClient.acceptInvitation(inv.token);
-      // 3. The roster changed; re-fetch the real membership list rather than
-      // trusting whatever it was before this accept.
       await loadMembers();
-    } catch (err) {
-      console.error("Accept Invitation Error:", err);
+    } catch (err: any) {
+      setInviteError(
+        err?.message || "Failed to accept invitation. Ensure you are authenticated as the invited principal.",
+      );
     } finally {
       setAcceptingToken(null);
     }
@@ -337,7 +340,7 @@ export default function TeamPage() {
                   <span className="text-slate-200 font-semibold">{inv.invitedEmail}</span>
                   <span className="text-slate-500 ml-2">({inv.assignedRole})</span>
                   <div className="text-[10px] text-slate-500 mt-0.5">
-                    Token: {inv.token}
+                    Invitation ID: {inv.id} · Delivered via email (token hidden)
                   </div>
                 </div>
 

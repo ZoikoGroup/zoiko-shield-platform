@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { MailService } from '../identity-adapter/mail.service';
 import type { Permission } from './entities/permission.entity';
 import type {
   Role,
@@ -34,7 +36,10 @@ const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 @Injectable()
 export class AuthorizationService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly mailService?: MailService,
+  ) {}
 
   async createPermission(
     code: string,
@@ -246,6 +251,15 @@ export class AuthorizationService {
       tenantId: data.tenantId,
       data: { invitationId: invitation.id, roleId: data.roleId },
     });
+    if (this.mailService) {
+      await this.mailService.sendMemberInvitation({
+        email: data.invitedEmail,
+        tenantId: data.tenantId,
+        roleName: role.name || role.code,
+        token,
+        expiresAt: invitation.expiresAt,
+      });
+    }
     return { invitation, token };
   }
 

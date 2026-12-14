@@ -554,46 +554,19 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
       const res = await backend.get<{ domains: TemplateDomain[]; totalCount: number; templates: TemplateItem[] }>(
         "/api/v1/notifications/templates",
       );
-      if (res && res.templates && res.templates.length >= 226) {
+      if (res && Array.isArray(res.templates)) {
         setTemplates(res.templates);
         setLoading(false);
         return;
       }
-    } catch {
-      // Graceful local bootstrap if backend is offline
+    } catch (err: any) {
+      setTestSentMessage(
+        `Failed to load authoritative template catalogue from backend: ${err?.message || String(err)}`,
+      );
     }
 
-    const fallbackList: TemplateItem[] = DOMAINS.flatMap((d) =>
-      Array.from({ length: d.count }, (_, i) => {
-        const numStr = String(i + 1).padStart(3, "0");
-        const code = `ZS-EML-${d.code}-${numStr}`;
-        const titleList = EMAIL_TITLES[d.code] || [];
-        const templateName = titleList[i] || `${d.name} Notice #${i + 1}`;
-        const isOps = d.code === "OPS";
-        const isP0 =
-          i <= 2 ||
-          d.code === "SEC" ||
-          d.code === "ACT" ||
-          d.code === "OFF";
-
-        return {
-          id: code,
-          domainId: d.id,
-          domainName: d.name,
-          category: d.code,
-          name: templateName,
-          gate: isP0 ? ("P0" as const) : ("P1" as const),
-          senderClass: isOps ? "internal_ops_sender" : `${(d.code || "").toLowerCase()}_sender`,
-          subject: `Zoiko Shield — ${templateName}`,
-          preheader: isOps
-            ? "Internal production event requiring response through the incident system and approved runbook."
-            : `A governed state change was recorded for ${d.name}.`,
-          buttonText: isOps ? "Open incident" : "Review action",
-          requiredVariables: ["recipientFirstName", "referenceId", "statusLabel"],
-        };
-      }),
-    );
-    setTemplates(fallbackList);
+    // R10: Never silently fabricate a hardcoded 226-template list on backend failure.
+    setTemplates([]);
     setLoading(false);
   }, []);
 
@@ -615,14 +588,15 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
           return;
         }
       } catch {
-        // Fallback to client-side deterministic renderer
+        setPreviewOutput(null);
+        setRendering(false);
+        return;
       }
 
-      const clientPreview = generateClientPreview(templateId, customVars);
-      setPreviewOutput(clientPreview);
+      setPreviewOutput(null);
       setRendering(false);
     },
-    [generateClientPreview],
+    [],
   );
 
   useEffect(() => {
@@ -665,27 +639,12 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
           variables: vars,
         },
       );
-      if (res && res.status === "DELIVERED") {
+      if (res && (res.status === "PROVIDER_ACCEPTED" || res.status === "DELIVERED")) {
         const finalDeliveryId = res.deliveryId || "recorded-by-backend";
         const finalRenderHash = res.renderHash || previewOutput?.renderHash || "";
         setTestSentMessage(
-          `Dispatched to ${testRecipient}. Delivery ID: ${finalDeliveryId}${finalRenderHash ? ` (Render Hash: ${finalRenderHash.slice(0, 16)}...)` : ""} | Transport: ${res.transport || "Configured Relay"}`,
+          `Accepted by relay for ${testRecipient} (status: ${res.status}). Delivery ID: ${finalDeliveryId}${finalRenderHash ? ` (Render Hash: ${finalRenderHash.slice(0, 16)}...)` : ""} | Transport: ${res.transport || "Configured Relay"}`,
         );
-        try {
-          const newDelivery = {
-            id: finalDeliveryId,
-            event_id: `evt-email-${selectedTemplateId.toLowerCase()}`,
-            channel: `EMAIL (${testRecipient})`,
-            status: "DELIVERED",
-            attempt_count: 1,
-            delivered_at: new Date().toISOString(),
-            error_code: null,
-            created_at: new Date().toISOString(),
-          };
-          const existing = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-          localStorage.setItem("zoiko_dispatched_emails", JSON.stringify([newDelivery, ...existing]));
-          window.dispatchEvent(new Event("storage"));
-        } catch {}
       } else {
         setTestSentMessage(
           `Dispatch FAILED for ${testRecipient} (status: ${res?.status || "UNKNOWN"}). No delivery record fabricated.`,

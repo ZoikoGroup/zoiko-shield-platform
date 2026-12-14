@@ -94,6 +94,7 @@
     "rehearse:gameday": "ts-node -r tsconfig-paths/register ./scripts/run-lab18-gameday-drills.ts",
     "check:fleet-health": "ts-node -r tsconfig-paths/register ./scripts/run-fleet-diagnostics.ts",
     "check:capability-claims": "ts-node -r tsconfig-paths/register ./scripts/check-public-capability-claims.ts",
+    "check:claim-register": "ts-node -r tsconfig-paths/register ./scripts/check-claim-register.ts",
     "check:ungrounded-terms": "ts-node -r tsconfig-paths/register ./scripts/check-ungrounded-terms.ts",
     "verify:daily": "ts-node -r tsconfig-paths/register ./scripts/daily-verification-report.ts",
     "simulate:cspm-remediation": "ts-node -r tsconfig-paths/register ./scripts/simulate-cspm-continuous-remediation.ts",

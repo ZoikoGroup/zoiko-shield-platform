@@ -107,6 +107,63 @@ export class DunningService {
     return true;
   }
 
+  /**
+   * E15: Durable Safe-Continuity Hold persisted to PostgreSQL (dunning.dunning_cases
+   * with status = 'SAFE_CONTINUITY_HOLD') so emergency holds survive restarts and
+   * work across multiple shield-core replicas.
+   */
+  async grantSafeContinuityDurable(
+    contractId: string,
+    options: {
+      incidentId: string;
+      reason: string;
+      ttlHours?: number;
+      authorizedBy: string;
+    },
+  ): Promise<SafeContinuityHold> {
+    const hold = this.grantSafeContinuity(contractId, options);
+    if (this.prisma?.dunningCase?.create) {
+      await this.prisma.dunningCase.create({
+        data: {
+          contract_id: contractId,
+          dunning_policy_id: `safe-continuity:${options.incidentId}`,
+          status: 'SAFE_CONTINUITY_HOLD',
+          triggered_at: hold.grantedAt,
+          last_action_at: hold.expiresAt,
+        },
+      });
+    }
+    return hold;
+  }
+
+  /**
+   * E15: Checks both the in-memory hold cache and persisted PostgreSQL
+   * SAFE_CONTINUITY_HOLD records so holds survive service restarts.
+   */
+  async isSafeContinuityActiveDurable(contractId: string): Promise<boolean> {
+    if (this.isSafeContinuityActive(contractId)) {
+      return true;
+    }
+    if (!this.prisma?.dunningCase?.findFirst) {
+      return false;
+    }
+    const persisted = await this.prisma.dunningCase.findFirst({
+      where: {
+        contract_id: contractId,
+        status: 'SAFE_CONTINUITY_HOLD',
+      },
+      orderBy: { created_at: 'desc' },
+    });
+    if (!persisted) {
+      return false;
+    }
+    // last_action_at stores the hold expiry timestamp for SAFE_CONTINUITY_HOLD rows.
+    if (persisted.last_action_at && new Date() <= persisted.last_action_at) {
+      return true;
+    }
+    return false;
+  }
+
   async getCaseById(id: string) {
     const dunningCase = await this.prisma.dunningCase.findUnique({
       where: { id },
@@ -174,8 +231,8 @@ export class DunningService {
     );
 
     // Invariant C01 & P0-10: Delinquency cannot advance to restrictive/destructive
-    // state while under an active safe-continuity incident or legal hold.
-    if (this.isSafeContinuityActive(dunningCase.contract_id)) {
+    // state while under an active safe-continuity incident or legal hold (checked durably).
+    if (await this.isSafeContinuityActiveDurable(dunningCase.contract_id)) {
       this.logger.log(
         `🛡️ [SAFE-CONTINUITY ENFORCED] Dunning advance held for contract ${dunningCase.contract_id} (active security incident / legal hold). Invariant C01 / P0-10 preserved.`,
       );

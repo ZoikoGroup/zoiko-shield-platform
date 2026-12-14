@@ -57,6 +57,18 @@ resource "google_container_cluster" "regional_gke" {
     master_ipv4_cidr_block  = "172.16.0.0/28"
   }
 
+  # E14 / GCP-0061: Restrict GKE control-plane API access to explicitly
+  # authorized operator CIDR blocks (supplied per environment by SRE).
+  master_authorized_networks_config {
+    dynamic "cidr_blocks" {
+      for_each = var.master_authorized_cidr_blocks
+      content {
+        cidr_block   = cidr_blocks.value.cidr_block
+        display_name = cidr_blocks.value.display_name
+      }
+    }
+  }
+
   workload_identity_config {
     workload_pool = "${var.project_runtime_id}.svc.id.goog"
   }

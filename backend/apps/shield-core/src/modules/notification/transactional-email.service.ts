@@ -58,7 +58,13 @@ export interface DispatchedEmailReceipt {
   subject: string;
   htmlBody: string;
   textBody: string;
-  deliveryStatus: 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED';
+  deliveryStatus:
+    | 'QUEUED'
+    | 'SENT'
+    | 'PROVIDER_ACCEPTED'
+    | 'DELIVERED'
+    | 'FAILED'
+    | 'NOT_CONFIGURED';
   contentDigest: string;
   dispatchedAt: string;
   renderHash?: string;
@@ -322,8 +328,13 @@ export class TransactionalEmailService {
       .digest('hex');
 
     let providerMessageId: string | undefined;
-    let deliveryStatus: 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' =
-      'DELIVERED';
+    let deliveryStatus:
+      | 'QUEUED'
+      | 'SENT'
+      | 'PROVIDER_ACCEPTED'
+      | 'DELIVERED'
+      | 'FAILED'
+      | 'NOT_CONFIGURED' = 'QUEUED';
     let deliveryError: string | undefined;
     let retryCount = 0;
 
@@ -345,7 +356,8 @@ export class TransactionalEmailService {
             },
           });
           providerMessageId = info.messageId;
-          deliveryStatus = 'DELIVERED';
+          // SMTP relay acceptance is not inbox delivery confirmation.
+          deliveryStatus = 'PROVIDER_ACCEPTED';
           break;
         } catch (err: any) {
           retryCount = attempt + 1;
@@ -363,8 +375,8 @@ export class TransactionalEmailService {
         }
       }
     } else {
-      providerMessageId = `dev-msg-${crypto.randomUUID()}`;
-      deliveryStatus = 'DELIVERED';
+      deliveryStatus = 'NOT_CONFIGURED';
+      deliveryError = 'SMTP transport is not configured';
     }
 
     this.logger.log(

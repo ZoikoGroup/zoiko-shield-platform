@@ -62,7 +62,7 @@ const SEARCH_ITEMS = [
   { type: "CORE COCKPIT", title: "7. AI Safety & Governance Cockpit", subtitle: "NIST AI RMF, EU AI Act, Model Armor filters", route: "/ai-governance" },
   { type: "CORE COCKPIT", title: "8. Cedar Policy Lifecycle & Canary", subtitle: "Side-by-side YAML diff, 4-eyes approval ring", route: "/policies" },
   { type: "CORE COCKPIT", title: "9. JIT Privileged Access Quorum", subtitle: "Zero standing privileges, FIDO2 hardware step-up", route: "/admin/jit-elevation" },
-  { type: "CORE COCKPIT", title: "10. Autonomous SOAR Sandboxing", subtitle: "WASM dry-run simulation, 0-blast-radius receipt", route: "/response-proposals" },
+  { type: "CORE COCKPIT", title: "10. Governed SOAR Sandboxing", subtitle: "Dry-run simulation, approval-gated execution receipt", route: "/response-proposals" },
   { type: "CORE COCKPIT", title: "11. Emergency Kill-Switch & Circuit Breakers", subtitle: "Super-admin kill-switches, tenant capability toggles", route: "/admin" },
   { type: "CORE COCKPIT", title: "12. RFC 3161 Merkle Evidence Ledger", subtitle: "Immutable Merkle proof explorer, Ed25519 + TSA signatures", route: "/ledger" },
   { type: "CORE COCKPIT", title: "13. Continuous Security Controls Matrix", subtitle: "Continuous control evaluation & readiness evidence", route: "/controls" },
@@ -393,9 +393,20 @@ export const TopHeader: React.FC = () => {
       }
       const res = await fetch("/api/v1/health");
       if (res.ok) {
-        setHealthStatus({ healthyCount: 6, totalCount: 6, state: "OK" });
+        let body: Record<string, unknown> | null = null;
+        try {
+          body = await res.json();
+        } catch {
+          body = null;
+        }
+        const statusText = typeof body?.status === "string" ? body.status.toUpperCase() : "";
+        if (statusText === "OK" || statusText === "HEALTHY" || statusText === "UP") {
+          setHealthStatus({ healthyCount: 1, totalCount: 1, state: "OK" });
+        } else {
+          setHealthStatus({ healthyCount: 0, totalCount: 0, state: "UNKNOWN" });
+        }
       } else {
-        setHealthStatus({ healthyCount: 0, totalCount: 6, state: "DEGRADED" });
+        setHealthStatus({ healthyCount: 0, totalCount: 1, state: "DEGRADED" });
       }
     } catch {
       setHealthStatus({ healthyCount: 0, totalCount: 0, state: "UNKNOWN" });

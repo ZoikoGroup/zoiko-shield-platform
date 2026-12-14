@@ -376,9 +376,9 @@ export const Sidebar: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 px-1">
-                <span>Zoiko Shield Inc. (C22)</span>
+                <span>Zoiko Shield</span>
                 <span className="px-1.5 py-0.2 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-bold">
-                  G01-G12 VERIFIED
+                  GOVERNED CONTROL PLANE
                 </span>
               </div>
             </>

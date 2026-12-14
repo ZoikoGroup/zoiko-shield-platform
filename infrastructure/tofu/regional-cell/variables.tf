@@ -90,3 +90,12 @@ variable "database_service_accounts" {
   type        = map(string)
   default     = {}
 }
+
+variable "master_authorized_cidr_blocks" {
+  description = "Authorized admin CIDR blocks permitted to reach the GKE control plane API (GCP-0061). Populated per environment by SRE."
+  type = list(object({
+    cidr_block   = string
+    display_name = string
+  }))
+  default = []
+}

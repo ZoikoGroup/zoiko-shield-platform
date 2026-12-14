@@ -54,6 +54,11 @@ export class DualCustodyApprovalsService {
     initiatorRole: string,
     ttlSeconds = 900,
   ): ApprovalRequest {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException(
+        'In-memory DualCustodyApprovalsService is disabled in production (R12). Use the database-backed DualCustodyQuorumService.',
+      );
+    }
     const approvalId = `appr-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date();
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();

@@ -424,9 +424,9 @@ export class ServiceReadinessService {
         {
           signalKey: 'schema_normalization_rate',
           label: 'Normalization Pass Rate',
-          value: '99.98%',
+          value: 'UNMEASURED (connect live ingest telemetry)',
           threshold: '>=99.5%',
-          status: 'OPTIMAL',
+          status: 'WARNING',
         },
         {
           signalKey: 'stream_dedup_ratio',
@@ -451,7 +451,16 @@ export class ServiceReadinessService {
   private evaluateAiService(ctx: {
     testSuiteGreen: boolean;
   }): CoreServiceReadiness {
-    const state: ServiceReadinessState = 'HEALTHY';
+    const hasLlmProvider =
+      process.env.NODE_ENV === 'test' ||
+      Boolean(
+        process.env.OPENAI_API_KEY ||
+          process.env.GEMINI_API_KEY ||
+          process.env.VERTEX_AI_API_KEY,
+      );
+    const state: ServiceReadinessState = hasLlmProvider
+      ? 'HEALTHY'
+      : 'DEGRADED';
     return {
       serviceId: 'shield-ai',
       serviceName: 'shield-ai',
@@ -461,14 +470,14 @@ export class ServiceReadinessService {
       version: '1.0.0',
       state,
       stateMeaning: STATE_MEANINGS[state],
-      readinessScore: 1.0,
+      readinessScore: hasLlmProvider ? 1.0 : 0.7,
       lastAssessedAt: new Date().toISOString(),
       dependencies: [
         {
           dependencyName: 'Vertex AI / LLM Gateway',
           type: 'EXTERNAL_API',
-          healthy: true,
-          latencyMs: 180,
+          healthy: hasLlmProvider,
+          latencyMs: hasLlmProvider ? 180 : 0,
           lastChecked: new Date().toISOString(),
         },
         {

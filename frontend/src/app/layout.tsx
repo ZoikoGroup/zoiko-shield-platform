@@ -4,8 +4,22 @@ import { AppShell } from "@/components/layout/AppShell";
 import { PublicAssistantMount } from "@/components/public-assistant/PublicAssistantMount";
 
 export const metadata: Metadata = {
-  title: "ZoikoShield — Autonomous SecOps & Defense Platform",
-  description: "Enterprise multi-tenant security operations, continuous compliance, and cryptographic audit evidence platform.",
+  title: {
+    default: "ZoikoShield — Governed Security Operations & Continuous Assurance",
+    template: "%s | ZoikoShield",
+  },
+  description:
+    "Evidence-led multi-tenant security operations, continuous assurance, and independently verifiable audit evidence control plane.",
+  openGraph: {
+    title: "ZoikoShield — Governed Security Operations & Continuous Assurance",
+    description:
+      "Evidence-led multi-tenant security operations, continuous assurance, and independently verifiable audit evidence control plane.",
+    type: "website",
+  },
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RootLayout({

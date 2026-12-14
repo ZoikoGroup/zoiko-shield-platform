@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ZoikoShieldApiClient } from "@/lib/api-client";
 import { JitElevationSession } from "@/lib/types";
@@ -49,22 +49,31 @@ export default function JitElevationPage() {
   const [revocationReason, setRevocationReason] = useState("");
   // Session id (or "create") whose request is in flight; its controls stay disabled until the backend answers.
   const [busy, setBusy] = useState<string | null>(null);
+  const mountedRef = useRef(true);
 
   const loadSessions = async () => {
     try {
+      if (!mountedRef.current) return;
       setError(null);
       const data = await ZoikoShieldApiClient.getJitSessions();
+      if (!mountedRef.current) return;
       setSessions(Array.isArray(data) ? data : []);
     } catch (err: any) {
+      if (!mountedRef.current) return;
       setError(err?.message || "Failed to load JIT elevation sessions");
     } finally {
+      if (!mountedRef.current) return;
       setLoading(false);
       setRefreshing(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     loadSessions();
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   const handleCreateRequest = async (e: React.FormEvent) => {

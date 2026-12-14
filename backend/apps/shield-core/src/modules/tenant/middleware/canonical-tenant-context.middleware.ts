@@ -1,13 +1,23 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NestMiddleware,
 } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { CanonicalContext } from '../interfaces/canonical-context.interface';
 
+const ALLOWED_RESIDENCY_REGIONS = new Set([
+  'us-east-1',
+  'us-west-2',
+  'eu-west-1',
+  'eu-central-1',
+  'ap-south-1',
+]);
+
 export interface RequestWithCanonicalContext extends Request {
   canonicalContext?: CanonicalContext;
+  user?: { tenantId?: string; role?: string; isSuperAdmin?: boolean };
 }
 
 @Injectable()
@@ -41,12 +51,28 @@ export class CanonicalTenantContextMiddleware implements NestMiddleware {
     }
 
     if (tenantId) {
+      // E01: Never allow raw header/query tenantId to override an authenticated principal's tenant
+      if (
+        req.user?.tenantId &&
+        !req.user.isSuperAdmin &&
+        req.user.role !== 'SUPER_ADMIN' &&
+        req.user.tenantId !== tenantId
+      ) {
+        throw new ForbiddenException(
+          'Cross-tenant context mismatch: header tenantId does not match authenticated session',
+        );
+      }
       const legalEntityId = req.headers['x-legal-entity-id'] as
         string | undefined;
       const region = req.headers['x-region'] as string | undefined;
       if (!legalEntityId || !environmentId || !region) {
         throw new BadRequestException(
           'x-legal-entity-id, x-environment-id, and x-region are required with tenant context',
+        );
+      }
+      if (!ALLOWED_RESIDENCY_REGIONS.has(region)) {
+        throw new BadRequestException(
+          `Unsupported or unknown data residency region '${region}' (fail-closed)`,
         );
       }
       req.canonicalContext = {

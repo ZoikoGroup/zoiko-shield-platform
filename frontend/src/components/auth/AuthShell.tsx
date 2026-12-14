@@ -145,7 +145,7 @@ function AuthHero() {
       </h2>
 
       <p className="mt-8 max-w-[420px] text-lg leading-relaxed text-[#1e293b]">
-        AI-powered security. Real-time intelligence. Complete protection.
+        Evidence-led security operations, continuous assurance, and human-governed response.
       </p>
 
       <ul className="mt-6 grid max-w-[672px] grid-cols-4 gap-6 rounded-[36px] border border-[#ffffff]/50 bg-[#ffffff]/30 px-12 py-11 shadow-[0_8px_32px_rgba(15,23,42,0.12)] backdrop-blur-md">

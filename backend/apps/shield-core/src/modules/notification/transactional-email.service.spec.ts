@@ -33,7 +33,7 @@ describe('TransactionalEmailService', () => {
 
     expect(receipt.subject).toContain('75% Capacity Reached');
     expect(receipt.htmlBody).toContain('750 GB');
-    expect(receipt.deliveryStatus).toBe('DELIVERED');
+    expect(receipt.deliveryStatus).toBe('NOT_CONFIGURED');
     expect(receipt.contentDigest).toBeDefined();
   });
 
@@ -79,7 +79,7 @@ describe('TransactionalEmailService', () => {
     expect(receipt.htmlBody).toContain('Commander Shepard');
     expect(receipt.htmlBody).toContain('Acme Aerospace');
     expect(receipt.htmlBody).toContain('REF-SEC-9988');
-    expect(receipt.deliveryStatus).toBe('DELIVERED');
+    expect(receipt.deliveryStatus).toBe('NOT_CONFIGURED');
     expect(receipt.renderHash).toBeDefined();
     expect(receipt.contentDigest).toBeDefined();
   });
@@ -332,7 +332,7 @@ describe('TransactionalEmailService', () => {
         },
         requireRecipientMembership: true,
       });
-      expect(receipt.deliveryStatus).toBe('DELIVERED');
+      expect(receipt.deliveryStatus).toBe('NOT_CONFIGURED');
     });
   });
 });

@@ -34,7 +34,7 @@ interface FrameworkScore {
   code: string;
   category: string;
   score: number;
-  status: "COMPLIANT" | "PARTIAL" | "GAP_DETECTED";
+  status: "COMPLIANT" | "PARTIAL" | "GAP_DETECTED" | "NOT_EVALUATED";
   controlsPassed: number;
   totalControls: number;
   lastEvaluatedAt: string;
@@ -65,19 +65,10 @@ export default function ContinuousCompliancePage() {
       slaBreachRisk: boolean;
     }>;
   }>({
-    score: 98.4,
-    driftStatus: "HEALTHY",
-    lastEvaluatedAt: new Date().toISOString(),
-    slaAlarms: [
-      {
-        alarmId: "alarm-drift-secops-01",
-        controlId: "SOC2-CC7.2",
-        severity: "LOW",
-        message: "Kafka Tier-A auth burst detection latency drift +12ms (within 500ms safety envelope)",
-        detectedAt: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
-        slaBreachRisk: false,
-      },
-    ],
+    score: 0,
+    driftStatus: "UNKNOWN",
+    lastEvaluatedAt: "",
+    slaAlarms: [],
   });
 
   const [doraEvaluation, setDoraEvaluation] = useState<any>(null);
@@ -88,25 +79,25 @@ export default function ContinuousCompliancePage() {
       name: "SOC 2 Type II",
       code: "SOC2-TYPE2-2026",
       category: "Trust Services Criteria",
-      score: 100,
-      status: "COMPLIANT",
-      controlsPassed: 5,
-      totalControls: 5,
-      lastEvaluatedAt: new Date().toISOString(),
-      merkleRoot: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      description: "Continuous evaluation of CC6.1, CC6.6, CC7.2 access control, boundary protection, and anomaly detection.",
+      score: 0,
+      status: "NOT_EVALUATED",
+      controlsPassed: 0,
+      totalControls: 0,
+      lastEvaluatedAt: "",
+      merkleRoot: "",
+      description: "Control mapping baseline (CC6.1, CC6.6, CC7.2). Run a live tenant evaluation; control mapping does not confer third-party certification.",
     },
     {
       name: "ISO/IEC 27001:2022",
       code: "ISO-27001-2022",
       category: "Information Security Controls",
-      score: 100,
-      status: "COMPLIANT",
-      controlsPassed: 5,
-      totalControls: 5,
-      lastEvaluatedAt: new Date().toISOString(),
-      merkleRoot: "3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b",
-      description: "Annex A controls covering access management (A.5.15), cryptographic keys, and Merkle event logging (A.8.16).",
+      score: 0,
+      status: "NOT_EVALUATED",
+      controlsPassed: 0,
+      totalControls: 0,
+      lastEvaluatedAt: "",
+      merkleRoot: "",
+      description: "Annex A control mapping baseline (A.5.15, A.8.16). Run a live tenant evaluation; control mapping does not confer third-party certification.",
     },
     {
       // Unlike the three static entries above, DORA and NIS2 are backed by a
@@ -528,7 +519,11 @@ export default function ContinuousCompliancePage() {
                   Evaluates financial institution digital operational resilience, ICT third-party risk, and incident notification limits.
                 </p>
               </div>
-              <Badge variant="pass" className="font-mono">OVERALL SCORE: {doraEvaluation?.overallComplianceScore ?? 92}%</Badge>
+              <Badge variant={doraEvaluation?.overallComplianceScore != null ? "pass" : "medium"} className="font-mono">
+                {doraEvaluation?.overallComplianceScore != null
+                  ? `OVERALL SCORE: ${doraEvaluation.overallComplianceScore}%`
+                  : "NOT EVALUATED (DEFERRED SCOPE)"}
+              </Badge>
             </div>
 
             {Array.isArray(doraEvaluation?.evaluations) && doraEvaluation.evaluations.length > 0 && (

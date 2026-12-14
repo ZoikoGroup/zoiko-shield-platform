@@ -600,15 +600,15 @@ function AuthenticatedDashboardView({
             <div className="space-y-2.5 text-xs">
               <div className="flex items-center justify-between py-1 border-b border-line">
                 <span className="text-slate-400 font-mono">Telemetry freshness</span>
-                <span className="text-emerald-400 font-medium">Real-time (&lt;1.2s)</span>
+                <span className="text-slate-300 font-medium">Live probe via /ingestion</span>
               </div>
               <div className="flex items-center justify-between py-1 border-b border-line">
                 <span className="text-slate-400 font-mono">Connector availability</span>
-                <span className="text-emerald-400 font-medium">Healthy (10/10 active)</span>
+                <span className="text-slate-300 font-medium">View live status in /connectors</span>
               </div>
               <div className="flex items-center justify-between py-1">
                 <span className="text-slate-400 font-mono">AI suggestions</span>
-                <span className="text-cyan-400 font-medium">Human review</span>
+                <span className="text-cyan-400 font-medium">Human review required</span>
               </div>
             </div>
           </Card>
@@ -623,7 +623,7 @@ function AuthenticatedDashboardView({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-line gap-2">
               <div>
                 <h3 className="font-bold text-slate-100 text-sm">Threat activity</h3>
-                <p className="text-xs text-slate-400">Illustrative last 24 hours</p>
+                <p className="text-xs text-slate-400">Demonstration chart — illustrative 24-hour layout (not live telemetry)</p>
               </div>
 
               <div className="flex items-center gap-3">

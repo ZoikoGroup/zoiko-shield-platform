@@ -46,8 +46,8 @@ export default function PricingPage() {
   // Stripe Payment & Checkout State
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<PlanTier | null>(null);
-  const [organizationName, setOrganizationName] = useState("Acme Corp Security Operations");
-  const [billingEmail, setBillingEmail] = useState("admin@acme.com");
+  const [organizationName, setOrganizationName] = useState("");
+  const [billingEmail, setBillingEmail] = useState("");
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [checkoutSession, setCheckoutSession] = useState<any | null>(null);

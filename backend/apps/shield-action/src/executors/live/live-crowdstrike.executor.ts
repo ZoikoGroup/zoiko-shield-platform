@@ -18,6 +18,11 @@ export class LiveCrowdstrikeExecutor {
   async containHost(
     input: LiveCrowdstrikeContainmentInput,
   ): Promise<LiveExecutionResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error(
+        'BLOCKED_UNVERIFIED_ADAPTER: LiveCrowdstrikeExecutor is an uncertified stub and cannot execute live containment outside isolated unit tests (E08).',
+      );
+    }
     this.logger.warn(
       `[LIVE SOAR DISPATCH] CrowdStrike Falcon Network Containment engaged for Agent '${input.deviceAgentId}' (Host: ${input.hostname}, Tenant: ${input.tenantId})`,
     );

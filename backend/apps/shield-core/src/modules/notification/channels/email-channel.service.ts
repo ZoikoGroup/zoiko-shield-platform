@@ -72,9 +72,16 @@ export class EmailChannelService implements NotificationChannel, OnModuleInit {
       }
     }
 
-    this.logger.log(
-      `[EMAIL DISPATCH] To: ${params.recipientPrincipalId} | Subject: "${params.subject ?? '(no subject)'}" | Payload: ${params.body.length} bytes`,
+    if (!this.transporter) {
+      this.logger.warn(
+        `[EMAIL NOT SENT — SMTP_NOT_CONFIGURED] To: ${params.recipientPrincipalId} | Subject: "${params.subject ?? '(no subject)'}"`,
+      );
+      return { delivered: false, errorCode: 'SMTP_NOT_CONFIGURED' };
+    }
+
+    this.logger.warn(
+      `[EMAIL NOT SENT — INVALID_RECIPIENT_EMAIL] Recipient '${params.recipientPrincipalId}' is not a valid email address.`,
     );
-    return { delivered: true };
+    return { delivered: false, errorCode: 'INVALID_RECIPIENT_EMAIL' };
   }
 }

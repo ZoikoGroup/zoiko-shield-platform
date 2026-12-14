@@ -98,18 +98,26 @@ export interface DualCustodyQuorumReceipt {
 @Injectable()
 export class DualCustodyQuorumService {
   private readonly logger = new Logger(DualCustodyQuorumService.name);
-  private readonly secretKey =
-    process.env.DUAL_CUSTODY_SECRET_KEY ||
-    'zs-dual-custody-quantum-secret-2026';
+  private static testEphemeralKey: string | null = null;
+  private readonly secretKey: string;
 
   constructor(private readonly prisma: PrismaService) {
-    if (
-      process.env.NODE_ENV === 'production' &&
-      !process.env.DUAL_CUSTODY_SECRET_KEY
-    ) {
-      throw new Error(
-        'FATAL: DUAL_CUSTODY_SECRET_KEY environment variable is required in production mode for cryptographic quorum attestations.',
-      );
+    const configuredKey = process.env.DUAL_CUSTODY_SECRET_KEY?.trim();
+    if (!configuredKey) {
+      if (process.env.NODE_ENV !== 'test') {
+        throw new Error(
+          'FATAL: DUAL_CUSTODY_SECRET_KEY environment variable is required for cryptographic quorum attestations (no hardcoded default allowed).',
+        );
+      }
+      // Ephemeral per-process key for isolated unit tests only (never hardcoded).
+      if (!DualCustodyQuorumService.testEphemeralKey) {
+        DualCustodyQuorumService.testEphemeralKey = crypto
+          .randomBytes(32)
+          .toString('hex');
+      }
+      this.secretKey = DualCustodyQuorumService.testEphemeralKey;
+    } else {
+      this.secretKey = configuredKey;
     }
   }
 
