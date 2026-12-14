@@ -139,6 +139,24 @@ export class SignedCommandBrokerService {
     const receiptId = `rcpt-gov-${crypto.randomUUID()}`;
     const executedAt = new Date().toISOString();
 
+    // E07: Fail closed on LIVE command dispatch outside tests unless ENABLE_LIVE_ACTIONS=true
+    if (
+      executionMode === 'LIVE' &&
+      process.env.NODE_ENV !== 'test' &&
+      process.env.ENABLE_LIVE_ACTIONS !== 'true'
+    ) {
+      this.logger.warn(
+        `🛑 [LIVE EXECUTION DISABLED] Command '${envelope.commandId}' rejected because ENABLE_LIVE_ACTIONS !== 'true'.`,
+      );
+      return this.buildReceipt(
+        receiptId,
+        envelope,
+        'REJECTED_VALIDATION_FAILURE',
+        'NO_CHANGE',
+        executedAt,
+      );
+    }
+
     // 1. Replay prevention: check nonce
     if (this.consumedNonces.has(envelope.nonce)) {
       this.logger.error(

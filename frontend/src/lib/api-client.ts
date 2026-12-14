@@ -709,7 +709,7 @@ export class ZoikoShieldApiClient {
     legalCountry?: string;
   }): Promise<Tenant> {
     const payload = {
-      orderId: data.orderId || generateUUID(),
+      orderId: data.orderId,
       tenantName: data.organizationName,
       tenantSlug: data.slug,
       homeRegion: data.homeRegion,
@@ -719,22 +719,14 @@ export class ZoikoShieldApiClient {
       retentionPolicyRef: "retention-standard-7y",
       legalEntity: {
         legalName: data.legalEntityName,
-        // The DTO field is countryOfRegistration. A `country` key here is
-        // silently stripped by the whitelisting ValidationPipe, so the legal
-        // country was never persisted.
         countryOfRegistration: data.legalCountry || "GB",
       },
-      ownerEmail: data.ownerEmail || (getState().session?.email ?? "owner@zoikoshield.corp"),
+      ownerEmail: data.ownerEmail || (getState().session?.email ?? ""),
       environment: {
         name: data.environmentName,
         environmentType: "PRODUCTION",
       },
       accessDisclosureVersion: data.accessDisclosureVersion || "1",
-      // Backwards-compatible aliases
-      organizationName: data.organizationName,
-      slug: data.slug,
-      legalEntityName: data.legalEntityName,
-      environmentName: data.environmentName,
     };
 
     const newTenant = await this.safeFetch<Tenant>(
@@ -847,16 +839,26 @@ export class ZoikoShieldApiClient {
     if (existing) {
       existing.status = "ACCEPTED";
     }
-    const emailToUse = rawInv?.invitedEmail || (existing ? existing.invitedEmail : "analyst.ops@zoikoshield.corp");
-    const roleToUse = rawInv?.assignedRole || (existing ? existing.assignedRole : "SECURITY_ANALYST");
-    state.team.push({
-      id: `usr-${generateUUID().slice(0, 8)}`,
-      email: emailToUse,
-      fullName: emailToUse.split("@")[0].replace(".", " ").toUpperCase(),
-      role: roleToUse as any,
-      status: "ACTIVE",
-      joinedAt: new Date().toISOString(),
-    });
+    const resolvedRole =
+      (Array.isArray(rawInv?.roles) && rawInv.roles[0]?.role?.code) ||
+      rawInv?.assignedRole ||
+      existing?.assignedRole ||
+      "";
+    const resolvedEmail =
+      rawInv?.invitedEmail ||
+      existing?.invitedEmail ||
+      state.session?.email ||
+      "";
+    if (resolvedEmail) {
+      state.team.push({
+        id: rawInv?.principalId || `usr-${generateUUID().slice(0, 8)}`,
+        email: resolvedEmail,
+        fullName: resolvedEmail.split("@")[0].replace(".", " ").toUpperCase(),
+        role: (resolvedRole || "MEMBER") as any,
+        status: rawInv?.status || "ACTIVE",
+        joinedAt: rawInv?.joinedAt || new Date().toISOString(),
+      });
+    }
     state.currentStep = 4;
     saveDemoState(state);
     return (existing || rawInv) as Invitation;

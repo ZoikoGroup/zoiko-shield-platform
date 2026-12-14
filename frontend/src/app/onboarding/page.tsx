@@ -37,11 +37,9 @@ import {
 const REGIONS = [
   { id: "us-east-1", label: "US East · us-east-1" },
   { id: "us-west-2", label: "US West · us-west-2" },
-  { id: "eu-west-2", label: "UK London · eu-west-2" },
   { id: "eu-west-1", label: "EU Ireland · eu-west-1" },
   { id: "eu-central-1", label: "EU Frankfurt · eu-central-1" },
   { id: "ap-south-1", label: "APAC Mumbai · ap-south-1" },
-  { id: "ap-southeast-1", label: "APAC Singapore · ap-southeast-1" },
 ];
 const COUNTRIES = [
   { id: "US", label: "United States" },
@@ -109,16 +107,12 @@ export default function OrganizationOnboardingPage() {
   const [, setHasUserEdited] = useState(false);
   const [tenantName, setTenantName] = useState("");
   const [slug, setSlug] = useState("");
-  const [orderId, setOrderId] = useState(() => {
-    return typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID()
-      : "c4b1e8f2-9a3d-4e5f-b6a7-0c1d2e3f4a5b";
-  });
+  const [orderId, setOrderId] = useState("");
   const [legalName, setLegalName] = useState("");
   const [ownerEmail, setOwnerEmail] = useState(
     () => demoState.session?.email || ""
   );
-  const [disclosureVersion, setDisclosureVersion] = useState("2026-10");
+  const [disclosureVersion, setDisclosureVersion] = useState("1");
   const [region, setRegion] = useState("us-east-1");
   const [country, setCountry] = useState("US");
   const [environment, setEnvironment] = useState("PRODUCTION-US-EAST");

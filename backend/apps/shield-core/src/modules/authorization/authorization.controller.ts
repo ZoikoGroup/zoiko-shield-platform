@@ -138,11 +138,18 @@ export class AuthorizationController {
         roleId: targetRoleId,
         invitedById: user.id,
       });
-    return {
+    const response: {
+      invitationId: string;
+      expiresAt: Date;
+      token?: string;
+    } = {
       invitationId: invitation.id,
       expiresAt: invitation.expiresAt,
-      token,
     };
+    if (process.env.NODE_ENV !== 'production') {
+      response.token = token;
+    }
+    return response;
   }
 
   @UseGuards(PermissionsGuard)

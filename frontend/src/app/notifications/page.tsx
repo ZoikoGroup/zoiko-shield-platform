@@ -98,15 +98,9 @@ export default function NotificationCenterPage() {
     ]);
     setUnavailable(process.env.NEXT_PUBLIC_DEMO_FALLBACK !== "true" && deliveryResult.status === "rejected" && alertResult.status === "rejected");
     const deliveryList = deliveryResult.status === "fulfilled" ? asList<any>(deliveryResult.value) : [];
-    const alertList = alertResult.status === "fulfilled" ? asList<any>(alertResult.value) : (demoState.alerts || []);
+    const alertList = alertResult.status === "fulfilled" ? asList<any>(alertResult.value) : [];
 
-    // Template Studio dispatches made from this browser.
-    let localDispatched: any[] = [];
-    try {
-      localDispatched = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-    } catch { }
-
-    for (const d of [...localDispatched, ...deliveryList]) {
+    for (const d of deliveryList) {
       if (!d || !d.id) continue;
       const createdTime = d.created_at || d.delivered_at;
       let timeStr = "Just now";

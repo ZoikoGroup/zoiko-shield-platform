@@ -166,7 +166,7 @@ function AcceptInviteInner() {
             {error}
           </div>
           <p className="text-xs text-slate-400">
-            Owner invitation tokens are single-use and expire within 72 hours. If you need a new activation link, please contact your organization administrator or platform operations.
+            Owner invitation tokens are single-use and expire after 7 days. If you need a new activation link, please contact your organization administrator or platform operations.
           </p>
           <div className="pt-2">
             <Button

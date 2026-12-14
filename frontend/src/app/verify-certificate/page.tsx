@@ -149,7 +149,7 @@ export default function VerifyCertificatePage() {
     const sampleCert: VerificationCertificate = {
       certificateId: "cert-20260911-7f8a9b",
       packageId: "pkg-soc2-audit-2026-q3",
-      packageTitle: "SOC 2 Type II & ISO 27001 Formal Compliance Evidence Package",
+      packageTitle: "Synthetic Demonstration — Cryptographic Evidence Integrity Package (Not a Certification)",
       tenantId: "tenant-sovereign-01",
       environmentId: "PRODUCTION-EU-WEST",
       verificationStatus: "VERIFIED_COMPLIANT",
@@ -247,19 +247,19 @@ function normalizeCertificate(input: any): VerificationCertificate {
   };
 
   const cryptographicSummary = {
-    declaredMerkleRoot: input.cryptographicSummary?.declaredMerkleRoot || input.merkleRoot || input.manifest?.epochMerkleRoot || "92abf5c07c0797acbc9221d3fee713133e60376feb552d783b213078cf2fff46",
-    recomputedMerkleRoot: input.cryptographicSummary?.recomputedMerkleRoot || input.merkleRoot || input.manifest?.epochMerkleRoot || "92abf5c07c0797acbc9221d3fee713133e60376feb552d783b213078cf2fff46",
-    packageEnvelopeHash: input.cryptographicSummary?.packageEnvelopeHash || input.packageHash || input.envelopeHash || "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    certificateSignature: input.cryptographicSummary?.certificateSignature || input.dilithiumSignature || input.ed25519Signature || "ba0bd3422984a2d2bcc56f089d6e11e8b86c2c662b62b9b8369e7d61e678c09a",
+    declaredMerkleRoot: input.cryptographicSummary?.declaredMerkleRoot || input.merkleRoot || input.manifest?.epochMerkleRoot || "",
+    recomputedMerkleRoot: input.cryptographicSummary?.recomputedMerkleRoot || input.merkleRoot || input.manifest?.epochMerkleRoot || "",
+    packageEnvelopeHash: input.cryptographicSummary?.packageEnvelopeHash || input.packageHash || input.envelopeHash || "",
+    certificateSignature: input.cryptographicSummary?.certificateSignature || input.dilithiumSignature || input.ed25519Signature || "",
   };
 
   return {
     certificateId: input.certificateId || input.id || input.packageId || `cert-${Date.now().toString(16)}`,
-    packageId: input.packageId || input.id || "pkg-soc2-audit-2026-q3",
-    packageTitle: input.packageTitle || input.packageName || "Formal Cryptographic Compliance Evidence Package",
-    tenantId: input.tenantId || "tenant-sovereign-01",
-    environmentId: input.environmentId || "PRODUCTION-EU-WEST",
-    verificationStatus: input.verificationStatus === "TAMPER_DETECTED" ? "TAMPER_DETECTED" : "VERIFIED_COMPLIANT",
+    packageId: input.packageId || input.id || "unknown-package",
+    packageTitle: input.packageTitle || input.packageName || "Cryptographic Evidence Integrity Package",
+    tenantId: input.tenantId || "unknown-tenant",
+    environmentId: input.environmentId || "UNKNOWN",
+    verificationStatus: input.verificationStatus === "TAMPER_DETECTED" ? "TAMPER_DETECTED" : "INVALID_STRUCTURE",
     verifiedAt: input.verifiedAt || new Date().toISOString(),
     verifierVersion: input.verifierVersion || "1.0.0-ZS-MERKLE-V1 (Zero-Dependency Offline)",
     checks,

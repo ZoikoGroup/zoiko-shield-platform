@@ -82,7 +82,19 @@ export function middleware(request: NextRequest) {
     return cleanLoginRes;
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+
+  // W12: Prevent search indexing of authenticated control-plane routes and invite links
+  if (!isPublicRoute || url.pathname.startsWith('/accept-invite')) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+
+  // R02: Prevent token leakage via Referer header on invite acceptance
+  if (url.pathname.startsWith('/accept-invite')) {
+    response.headers.set('Referrer-Policy', 'no-referrer');
+  }
+
+  return response;
 }
 
 export const config = {

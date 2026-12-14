@@ -64,7 +64,7 @@ export default function HelpDocumentationPage() {
             <p className="text-xs text-slate-400 mt-1">Find product guidance, resolve issues, and contact support through verified channels.</p>
           </div>
         </div>
-        <Pill tone="blue">Design concept</Pill>
+        <Pill tone="blue">Documentation Reference</Pill>
       </div>
 
       <TabBar tabs={TABS} active={tab} onChange={setTab} />
@@ -167,7 +167,7 @@ export default function HelpDocumentationPage() {
           </div>
         ))}
       </section>
-      <div className="text-right text-[10px] font-mono text-slate-500">ZOIKOSHIELD · UI CONCEPT · ALL EXAMPLES SIMULATED</div>
+      <div className="text-right text-[10px] font-mono text-slate-500">ZOIKOSHIELD · DOCUMENTATION REFERENCE · EXAMPLES ARE ILLUSTRATIVE</div>
     </div>
   );
 }

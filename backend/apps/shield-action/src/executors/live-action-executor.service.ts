@@ -66,6 +66,16 @@ export class LiveActionExecutorService {
     // Every supported action is destructive (firewall block, session/identity
     // revocation, isolation), so a caller-declared R0/R1 cannot skip custody.
     if (!isSim) {
+      // E07/E08: Fail closed on live provider execution unless explicitly enabled
+      // via ENABLE_LIVE_ACTIONS=true after G1 gate ratification.
+      if (
+        process.env.NODE_ENV !== 'test' &&
+        process.env.ENABLE_LIVE_ACTIONS !== 'true'
+      ) {
+        throw new Error(
+          'BLOCKED_LIVE_EXECUTION_DISABLED: Live R2+ provider execution is disabled by default (ENABLE_LIVE_ACTIONS !== true). Use simulation mode until G1 ratification.',
+        );
+      }
       await this.dualCustody.consumeForExecution(
         input.tenantId,
         input.approval,

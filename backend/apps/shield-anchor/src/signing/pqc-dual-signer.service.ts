@@ -40,6 +40,16 @@ export class PqcDualSignerService {
   private readonly pqcPublicKeyBase64: string;
 
   constructor() {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      !process.env.ANCHOR_KMS_KEY_VERSION &&
+      !process.env.ANCHOR_SIGNING_PRIVATE_KEY_PEM
+    ) {
+      throw new Error(
+        'FATAL: PqcDualSignerService refuses to generate ephemeral in-memory signing keys in production (E10). Configure ANCHOR_KMS_KEY_VERSION or managed key custody.',
+      );
+    }
+
     this.keyId = `pqc-hsm-${crypto.randomUUID().slice(0, 8)}`;
 
     // 1. Initialize Classical ECDSA P-256 Keypair

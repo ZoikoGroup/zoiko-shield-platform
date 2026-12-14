@@ -109,7 +109,7 @@ export default function G1LaunchGatePage() {
             G1 Launch Gate &amp; Live Response Authority
           </h1>
           <p className="text-slate-400 text-xs max-w-3xl">
-            Independent cryptographic ratification across all 8 canonical domain leads. Controls fail-closed unlock for live R2+ autonomous response mutations.
+            Independent cryptographic ratification across all 8 canonical domain leads. Controls fail-closed unlock for live R2+ governed response mutations.
           </p>
         </div>
 
@@ -176,7 +176,7 @@ export default function G1LaunchGatePage() {
             </div>
             <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
               {allApproved
-                ? "All 8 canonical domain leads have ratified the G1 launch gate. R2+ autonomous response actions (IAM revocation, user suspension, EDR isolation) have live execution authority."
+                ? "All 8 canonical domain leads have ratified the G1 launch gate. R2+ governed response actions (IAM revocation, user suspension, EDR isolation) require policy and dual-custody approval before execution."
                 : "Live R2+ response actions remain fail-closed in code. Attempted mutations simulate and record receipts without modifying external target infrastructure until 8/8 signatures are ratified."}
             </p>
           </div>

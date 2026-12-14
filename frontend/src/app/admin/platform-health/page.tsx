@@ -65,10 +65,10 @@ export default function PlatformServiceHealthPage() {
       }
       banner={
         <NoticeBanner
-          tone="cyan"
-          title="Autonomous Microservice Health Gate — Continuous Readiness Probes"
-          body="Active microservice telemetry streaming directly from /observability/readiness and regional health probes. Sovereign fail-closed boundaries enforced."
-          tag="Live Microservice Telemetry"
+          tone="amber"
+          title="Illustrative Readiness Overview — Switch to 'Live readiness cockpit' for Live Probes"
+          body="Summary cards below display static reference fixtures for layout review. Open the 'Live readiness cockpit' tab to query live /observability/readiness probes. Missing telemetry reports UNKNOWN."
+          tag="Demonstration Fixture"
         />
       }
       kpis={
@@ -87,7 +87,7 @@ export default function PlatformServiceHealthPage() {
       onTabChange={setTab}
       console={<PlatformHealthConsole />}
       consoleLabel="Live readiness cockpit"
-      footer={<FooterStrip left="ZoikoShield Sovereign Platform Health · Autonomous microservice health probes and fail-closed readiness verifications." right="Real-Time Telemetry Stream Active" />}
+      footer={<FooterStrip left="ZoikoShield Platform Health · Governed microservice health probes and fail-closed readiness verifications." right="Live Probes Available in Cockpit Tab" />}
     >
       {/* WF-G05-01: 4 Separated Reliability & Recovery Assurance Dimensions */}
       <Panel title="Recovery & Reliability Assurance Matrix (WF-G05-01 · G05)" meta="4 Separated Truth Dimensions · Target RPO <= 15m · Target RTO <= 60m">
@@ -104,28 +104,28 @@ export default function PlatformServiceHealthPage() {
           <div className="rounded-lg border border-blue-500/30 bg-blue-950/15 p-3">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase text-blue-300 font-bold">2. Rolling 30d SLO Window</span>
-              <Pill tone="emerald">99.94% MTD</Pill>
+              <Pill tone="slate">UNKNOWN (LIVE REQUIRED)</Pill>
             </div>
-            <div className="text-sm font-bold text-slate-100 mt-1.5 font-mono">Error Budget: 78% rem.</div>
-            <div className="text-[10px] text-slate-400 mt-1">Measured over 30-day rolling Prometheus window; excludes unverified synthetic mocks.</div>
+            <div className="text-sm font-bold text-slate-100 mt-1.5 font-mono">Error Budget: Unmeasured</div>
+            <div className="text-[10px] text-slate-400 mt-1">Requires production Prometheus 30-day rolling window; synthetic fixtures are not reported as measured uptime.</div>
           </div>
 
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/15 p-3">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase text-emerald-300 font-bold">3. Backup Snapshot Age</span>
-              <Pill tone="emerald">RPO: 6m 12s</Pill>
+              <Pill tone="slate">UNKNOWN (LIVE REQUIRED)</Pill>
             </div>
-            <div className="text-sm font-bold text-slate-100 mt-1.5 font-mono">Target RPO &lt;= 15m</div>
-            <div className="text-[10px] text-slate-400 mt-1">Latest WAL + ClickHouse snapshot: <span className="font-mono text-slate-200">snap-20261031-1440</span></div>
+            <div className="text-sm font-bold text-slate-100 mt-1.5 font-mono">Target RPO &lt;= 15m (Spec)</div>
+            <div className="text-[10px] text-slate-400 mt-1">Connect live regional Cloud SQL / WAL telemetry to display verified snapshot age.</div>
           </div>
 
           <div className="rounded-lg border border-purple-500/30 bg-purple-950/15 p-3">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase text-purple-300 font-bold">4. Verified Restore Drill</span>
-              <Pill tone="emerald">RTO: 22m 40s</Pill>
+              <Pill tone="slate">PENDING PROD DRILL</Pill>
             </div>
-            <div className="text-sm font-bold text-slate-100 mt-1.5 font-mono">Target RTO &lt;= 60m</div>
-            <div className="text-[10px] text-slate-400 mt-1">Last verified isolated restore: <span className="font-mono text-slate-200">2026-10-31 08:00 UTC</span></div>
+            <div className="text-sm font-bold text-slate-100 mt-1.5 font-mono">Target RTO &lt;= 60m (Spec)</div>
+            <div className="text-[10px] text-slate-400 mt-1">Production restore drill timestamp populated only from signed SRE drill evidence.</div>
           </div>
         </div>
       </Panel>

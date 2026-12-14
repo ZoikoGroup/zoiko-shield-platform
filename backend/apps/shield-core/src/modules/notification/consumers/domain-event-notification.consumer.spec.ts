@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { DomainEventNotificationConsumer } from './domain-event-notification.consumer';
 import { KafkaConsumerService } from '../../../kafka/kafka-consumer.service';
 import { NotificationDispatchService } from '../dispatch/notification-dispatch.service';
+import { PrismaService } from '../../../prisma/prisma.service';
 
 describe('DomainEventNotificationConsumer (Spec §12 & ZS-EML-TPL-001)', () => {
   let consumer: DomainEventNotificationConsumer;
@@ -30,11 +31,23 @@ describe('DomainEventNotificationConsumer (Spec §12 & ZS-EML-TPL-001)', () => {
         .mockResolvedValue({ status: 'DELIVERED', notificationId: 'ntf-123' }),
     };
 
+    const prismaMock = {
+      tenantMembership: {
+        findMany: jest.fn().mockResolvedValue([{ principalId: 'principal-acme-1' }]),
+      },
+      principal: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'principal-acme-1', email: 'ops@acme.example' },
+        ]),
+      },
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DomainEventNotificationConsumer,
         { provide: KafkaConsumerService, useValue: kafkaConsumerMock },
         { provide: NotificationDispatchService, useValue: dispatchServiceMock },
+        { provide: PrismaService, useValue: prismaMock },
       ],
     }).compile();
 
@@ -108,9 +121,9 @@ describe('DomainEventNotificationConsumer (Spec §12 & ZS-EML-TPL-001)', () => {
 
     expect(dispatchServiceMock.dispatch).toHaveBeenCalledWith({
       tenantId: 'tenant-acme',
-      eventId: 'evt-alrt-001',
+      eventId: 'evt-alrt-001:ops@acme.example',
       eventType: 'CRITICAL_ALERT_DETECTED',
-      recipientPrincipalId: 'soc-lead',
+      recipientPrincipalId: 'ops@acme.example',
       templateContext: {
         alertId: 'ALT-9901',
         title: 'Unauthorized IAM Escalation Detected',
@@ -139,9 +152,9 @@ describe('DomainEventNotificationConsumer (Spec §12 & ZS-EML-TPL-001)', () => {
 
     expect(dispatchServiceMock.dispatch).toHaveBeenCalledWith({
       tenantId: 'tenant-acme',
-      eventId: 'evt-appr-001',
+      eventId: 'evt-appr-001:ops@acme.example',
       eventType: 'TWO_MAN_APPROVAL_REQUIRED',
-      recipientPrincipalId: 'security-officer',
+      recipientPrincipalId: 'ops@acme.example',
       templateContext: {
         approvalId: 'appr-7721',
         actionType: 'REVOKE_GCP_SA_KEY',
@@ -168,9 +181,9 @@ describe('DomainEventNotificationConsumer (Spec §12 & ZS-EML-TPL-001)', () => {
 
     expect(dispatchServiceMock.dispatch).toHaveBeenCalledWith({
       tenantId: 'tenant-acme',
-      eventId: 'evt-usg-001',
+      eventId: 'evt-usg-001:ops@acme.example',
       eventType: 'USAGE_QUOTA_THRESHOLD_EXCEEDED',
-      recipientPrincipalId: 'billing-admin',
+      recipientPrincipalId: 'ops@acme.example',
       templateContext: {
         consumedGb: '920',
         limitGb: '1000',
@@ -197,9 +210,9 @@ describe('DomainEventNotificationConsumer (Spec §12 & ZS-EML-TPL-001)', () => {
 
     expect(dispatchServiceMock.dispatch).toHaveBeenCalledWith({
       tenantId: 'tenant-acme',
-      eventId: 'evt-conn-001',
+      eventId: 'evt-conn-001:ops@acme.example',
       eventType: 'CONNECTOR_AUTHORIZATION_FAILED',
-      recipientPrincipalId: 'connector-owner',
+      recipientPrincipalId: 'ops@acme.example',
       templateContext: {
         connectorId: 'conn-aws-01',
         connector_name: 'AWS CloudTrail Primary Ingest',
@@ -226,9 +239,9 @@ describe('DomainEventNotificationConsumer (Spec §12 & ZS-EML-TPL-001)', () => {
 
     expect(dispatchServiceMock.dispatch).toHaveBeenCalledWith({
       tenantId: 'tenant-acme',
-      eventId: 'evt-inv-001',
+      eventId: 'evt-inv-001:ops@acme.example',
       eventType: 'INVOICE_ISSUED',
-      recipientPrincipalId: 'billing-contact',
+      recipientPrincipalId: 'ops@acme.example',
       templateContext: {
         invoiceId: 'inv-9901',
         invoice_number: 'INV-2026-10-001',

@@ -526,7 +526,10 @@ const inMemoryProposalsState = globalStore.__zoikoProposalsState!;
 // uses). With it off, a backend error is forwarded as-is and an unreachable
 // backend is a 503, so testers and customers see what the backend really said.
 function demoFallbackEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_DEMO_FALLBACK === "true";
+  return (
+    process.env.NODE_ENV !== "production" &&
+    process.env.NEXT_PUBLIC_DEMO_FALLBACK === "true"
+  );
 }
 
 // --- Offline Authentication (demo fallback only) ---
@@ -4867,15 +4870,18 @@ async function buildOfflineResponse(
     );
   }
 
-  // 25. Blanket Autonomous Failover for Any Unmatched Path: Always 200 OK!
-  return NextResponse.json({
-    success: true,
-    statusCode: 200,
-    status: "OK",
-    path,
-    data: [],
-    timestamp: new Date().toISOString(),
-  });
+  // R14: Fail closed for unmatched paths — never fabricate 200 OK on unknown/unreachable routes.
+  return NextResponse.json(
+    {
+      success: false,
+      statusCode: 503,
+      error: "BACKEND_UNREACHABLE",
+      message: `Live backend unreachable and no offline handler exists for /api/v1/${path}.`,
+      path,
+      timestamp: new Date().toISOString(),
+    },
+    { status: 503 },
+  );
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ slug: string[] }> }) {

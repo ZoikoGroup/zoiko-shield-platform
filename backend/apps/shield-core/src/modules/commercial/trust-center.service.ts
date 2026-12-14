@@ -126,8 +126,11 @@ export class TrustCenterService {
 
     return {
       tenantId,
-      trustStatus: 'VERIFIED',
-      securityPosture: 'COMPLIANT_HIGH_ASSURANCE',
+      trustStatus:
+        claims.length > 0 && auditPackages.length > 0
+          ? 'EVIDENCE_PUBLISHED'
+          : 'UNDER_REVIEW',
+      securityPosture: 'CONTINUOUS_ASSURANCE_PENDING_ATTESTATION',
       approvedClaimsCount: claims.length,
       claims: claims.map((c) => ({
         claimKey: c.claim_key,
@@ -170,12 +173,15 @@ export class TrustCenterService {
     return {
       tenantId,
       vendorDetails: {
-        legalName: 'Zoiko Tech Inc.',
+        legalName:
+          process.env.VENDOR_LEGAL_ENTITY_NAME ||
+          'Zoiko Shield (Legal Entity Confirmation Pending)',
         brandName: 'ZoikoShield',
-        dunsNumber: '118234902',
-        taxId: 'US-983421049',
-        hqAddress: 'San Francisco, CA, USA',
-        remittanceBank: 'JPMorgan Chase N.A. (Verified)',
+        dunsNumber: process.env.VENDOR_DUNS_NUMBER || 'PENDING_LEGAL_CONFIRMATION',
+        taxId: process.env.VENDOR_TAX_ID || 'PENDING_LEGAL_CONFIRMATION',
+        hqAddress: process.env.VENDOR_HQ_ADDRESS || 'PENDING_LEGAL_CONFIRMATION',
+        remittanceBank:
+          process.env.VENDOR_REMITTANCE_BANK || 'PENDING_FINANCE_CONFIRMATION',
       },
       commercialAccounts: accounts.map((a) => ({
         id: a.id,
@@ -204,7 +210,7 @@ export class TrustCenterService {
         {
           key: 'SOC2_TYPE_II',
           name: 'SOC 2 Type II Compliance Report',
-          status: 'AVAILABLE',
+          status: 'UNDER_REVIEW_ON_REQUEST',
         },
       ],
     };

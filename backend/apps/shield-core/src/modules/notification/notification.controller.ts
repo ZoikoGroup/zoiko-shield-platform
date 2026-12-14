@@ -193,11 +193,11 @@ export class NotificationController {
           template_version: 2,
           correlation_id: crypto.randomUUID(),
           channel: 'EMAIL',
-          status: sendResult.delivered ? 'DELIVERED' : 'FAILED',
+          status: sendResult.delivered ? 'PROVIDER_ACCEPTED' : 'FAILED',
           first_attempt_at: new Date(),
           last_attempt_at: new Date(),
           attempt_count: 1,
-          delivered_at: sendResult.delivered ? new Date() : null,
+          delivered_at: null,
         },
       });
       deliveryId = delivery.id;
@@ -212,8 +212,10 @@ export class NotificationController {
       recipient: recipientEmail,
       renderHash: rendered.renderHash,
       templateId: rendered.templateId,
-      status: sendResult.delivered ? 'DELIVERED' : 'FAILED',
-      transport: sendResult.delivered ? 'SMTP_GMAIL_RELAY' : 'NOT_SENT',
+      status: sendResult.delivered ? 'PROVIDER_ACCEPTED' : 'FAILED',
+      transport: sendResult.delivered
+        ? 'SMTP_RELAY'
+        : sendResult.errorCode || 'NOT_SENT',
     };
   }
 

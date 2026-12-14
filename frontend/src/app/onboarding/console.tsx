@@ -48,7 +48,7 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
   const router = useRouter();
   const [demoState, setDemoState] = useDemoState();
   const [internalOrderId, setInternalOrderId] = useState(
-    () => props.orderId || generateUUID()
+    () => props.orderId || ""
   );
   const [internalOrgName, setInternalOrgName] = useState(() => props.orgName || "");
   const [internalSlug, setInternalSlug] = useState(() => props.slug || "");
@@ -89,12 +89,15 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
 
   const [isLoading, setIsLoading] = useState(false);
   const [provisionedTenant, setProvisionedTenant] = useState<any>(null);
-  const [errorState, setErrorState] = useState<"UNAUTHORIZED" | "UNAVAILABLE" | null>(null);
+  const [errorState, setErrorState] = useState<"UNAUTHENTICATED" | "FORBIDDEN" | "STEP_UP_REQUIRED" | "UNAVAILABLE" | null>(null);
   const [errorReason, setErrorReason] = useState<string>("");
+  const [errorCorrelationId, setErrorCorrelationId] = useState<string>("");
 
   const handleSeedOrder = () => {
-    const newId = generateUUID();
-    setOrderId(newId);
+    setErrorState("UNAVAILABLE");
+    setErrorReason(
+      "Client-side random order generation is disabled (R07). Enter an authorized CommercialOrder ID issued by backend commercial provisioning.",
+    );
   };
 
   const handleOnboard = async (e: React.FormEvent) => {
@@ -134,12 +137,20 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
       }
     } catch (err: any) {
       console.error("Onboarding Error:", err);
-      if (err?.status === 401 || err?.status === 403) {
-        setErrorState("UNAUTHORIZED");
-        setErrorReason(err?.message || "Cedar policy denied tenant provisioning authority (TENANT_ADMIN required).");
+      const msg = String(err?.message || "");
+      setErrorCorrelationId(err?.correlationId || "");
+      if (err?.status === 401) {
+        setErrorState("UNAUTHENTICATED");
+        setErrorReason(msg || "Your session is missing or expired. Sign in to provision a tenant.");
+      } else if (err?.status === 403 && /step-up|webauthn|fido2/i.test(msg)) {
+        setErrorState("STEP_UP_REQUIRED");
+        setErrorReason(msg || "Hardware step-up authentication is required for this action.");
+      } else if (err?.status === 403) {
+        setErrorState("FORBIDDEN");
+        setErrorReason(msg || "Your account lacks permission to provision this tenant.");
       } else {
         setErrorState("UNAVAILABLE");
-        setErrorReason(err?.message || "Regional cell provisioning gateway unreachable.");
+        setErrorReason(msg || "Regional cell provisioning gateway unreachable.");
       }
     } finally {
       setIsLoading(false);
@@ -173,12 +184,22 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
         />
       )}
 
-      {errorState === "UNAUTHORIZED" && !isLoading && (
+      {(errorState === "UNAUTHENTICATED" || errorState === "FORBIDDEN" || errorState === "STEP_UP_REQUIRED") && !isLoading && (
         <UnauthorizedState
-          title="Provisioning Authority Denied"
-          message={errorReason || "Cedar policy requires TENANT_ADMIN role and valid FIDO2 biometric step-up to provision organization boundaries."}
-          cedarPolicyDenialReason="CEDAR_POLICY_DENY: TENANT_PROVISION_CHAIN requires TENANT_ADMIN role"
-          stepupChallengeRequired={true}
+          title={
+            errorState === "UNAUTHENTICATED"
+              ? "Authentication Required (401)"
+              : errorState === "STEP_UP_REQUIRED"
+                ? "Step-Up Authentication Required"
+                : "Permission Denied (403)"
+          }
+          message={`${errorReason}${errorCorrelationId ? ` (Correlation ID: ${errorCorrelationId})` : ""}`}
+          cedarPolicyDenialReason={
+            errorState === "FORBIDDEN" && /CEDAR_POLICY_DENY/i.test(errorReason)
+              ? errorReason
+              : `${errorState}${errorCorrelationId ? ` · ${errorCorrelationId}` : ""}`
+          }
+          stepupChallengeRequired={errorState === "STEP_UP_REQUIRED"}
           retryAction={() => setErrorState(null)}
         />
       )}

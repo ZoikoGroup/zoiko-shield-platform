@@ -129,7 +129,10 @@ export class MailService implements OnModuleInit {
               actionUrl,
             },
           });
-        if (receipt?.deliveryStatus === 'DELIVERED') {
+        if (
+          receipt?.deliveryStatus === 'PROVIDER_ACCEPTED' ||
+          receipt?.deliveryStatus === 'DELIVERED'
+        ) {
           return;
         }
       } catch (err: any) {
@@ -155,9 +158,15 @@ export class MailService implements OnModuleInit {
       }
     }
 
-    this.logger.log(
-      `OTP for ${email} [${purpose}]: ${code} (valid 10 minutes) -> ${actionUrl}`,
-    );
+    if (process.env.NODE_ENV !== 'production') {
+      this.logger.log(
+        `OTP [${purpose}] generated for ${email} (SMTP transport not configured; OTP redacted from logs).`,
+      );
+    } else {
+      this.logger.error(
+        `Failed to deliver OTP [${purpose}] for ${email}: no configured SMTP transport accepted the message.`,
+      );
+    }
   }
 
   async sendPasswordChangedNotification(email: string): Promise<void> {
@@ -239,20 +248,27 @@ export class MailService implements OnModuleInit {
 
     if (this.transactionalEmailService) {
       try {
-        await this.transactionalEmailService.dispatchTransactionalEmail({
-          tenantId: input.tenantName,
-          templateKey: 'ZS-EML-ORG-002',
-          recipients: [{ email: input.email, name: input.email.split('@')[0] }],
-          variables: {
-            organization_name: input.tenantName,
-            inviter_display_name: 'Zoiko Shield Onboarding Command',
-            invited_role_label: 'Organization Owner',
-            referenceId: `inv-${Date.now().toString(36)}`,
-            statusLabel: 'INVITATION_SENT',
-            invitation_expires_at_local: input.expiresAt.toISOString(),
-            invitation_url: activationUrl,
-          },
-        });
+        const receipt =
+          await this.transactionalEmailService.dispatchTransactionalEmail({
+            tenantId: input.tenantName,
+            templateKey: 'ZS-EML-ORG-002',
+            recipients: [{ email: input.email, name: input.email.split('@')[0] }],
+            variables: {
+              organization_name: input.tenantName,
+              inviter_display_name: 'Zoiko Shield Onboarding Command',
+              invited_role_label: 'Organization Owner',
+              referenceId: `inv-${Date.now().toString(36)}`,
+              statusLabel: 'INVITATION_SENT',
+              invitation_expires_at_local: input.expiresAt.toISOString(),
+              invitation_url: activationUrl,
+            },
+          });
+        if (
+          receipt?.deliveryStatus === 'PROVIDER_ACCEPTED' ||
+          receipt?.deliveryStatus === 'DELIVERED'
+        ) {
+          return activationUrl;
+        }
       } catch (err: any) {
         this.logger.debug(
           `Transactional invitation engine fallback: ${err.message}`,
@@ -281,9 +297,91 @@ export class MailService implements OnModuleInit {
       }
     }
 
-    this.logger.log(
-      `Owner activation for ${input.email} (${input.tenantName}): ${activationUrl} (expires ${input.expiresAt.toISOString()})`,
+    this.logger.warn(
+      `Owner activation email not sent via SMTP for ${input.email} (${input.tenantName}); expires ${input.expiresAt.toISOString()} [token redacted].`,
     );
     return activationUrl;
+  }
+
+  /**
+   * R04: Canonical tenant member invitation delivery via TransactionalEmailService / SMTP.
+   * Never logs the raw invitation token.
+   */
+  async sendMemberInvitation(input: {
+    email: string;
+    tenantId: string;
+    roleName: string;
+    token: string;
+    expiresAt: Date;
+  }): Promise<string> {
+    const appBaseUrl = this.configService
+      .get<string>('APP_BASE_URL', 'http://localhost:3000')
+      .replace(/\/$/, '');
+
+    if (
+      process.env.NODE_ENV === 'production' &&
+      !appBaseUrl.startsWith('https://')
+    ) {
+      throw new Error(
+        `APP_BASE_URL must be an https:// origin in production to build member invitation links.`,
+      );
+    }
+
+    const inviteUrl = `${appBaseUrl}/accept-invite?token=${encodeURIComponent(input.token)}`;
+
+    if (this.transactionalEmailService) {
+      try {
+        const receipt =
+          await this.transactionalEmailService.dispatchTransactionalEmail({
+            tenantId: input.tenantId,
+            templateKey: 'ZS-EML-ORG-002',
+            recipients: [{ email: input.email, name: input.email.split('@')[0] }],
+            variables: {
+              organization_name: input.tenantId,
+              inviter_display_name: 'Tenant Administrator',
+              invited_role_label: input.roleName,
+              referenceId: `inv-${Date.now().toString(36)}`,
+              statusLabel: 'INVITATION_SENT',
+              invitation_expires_at_local: input.expiresAt.toISOString(),
+              invitation_url: inviteUrl,
+            },
+          });
+        if (
+          receipt?.deliveryStatus === 'PROVIDER_ACCEPTED' ||
+          receipt?.deliveryStatus === 'DELIVERED'
+        ) {
+          return inviteUrl;
+        }
+      } catch (err: any) {
+        this.logger.debug(
+          `Transactional member invitation engine fallback: ${err.message}`,
+        );
+      }
+    }
+
+    if (this.transporter) {
+      try {
+        await this.transporter.sendMail({
+          from: this.fromAddress,
+          to: input.email,
+          subject: `You have been invited to join ZoikoShield (${input.roleName})`,
+          text: [
+            `You have been invited to join a ZoikoShield tenant as ${input.roleName}.`,
+            `Accept your single-use invitation: ${inviteUrl}`,
+            `This link expires at ${input.expiresAt.toISOString()}.`,
+          ].join('\n\n'),
+        });
+        return inviteUrl;
+      } catch (transportErr: any) {
+        this.logger.warn(
+          `Failed to deliver member invitation via SMTP: ${transportErr.message}`,
+        );
+      }
+    }
+
+    this.logger.warn(
+      `Member invitation email not sent via SMTP for ${input.email} (tenant ${input.tenantId}, role ${input.roleName}) [token redacted].`,
+    );
+    return inviteUrl;
   }
 }
