@@ -151,7 +151,7 @@ export default function TeamPage() {
 
   return (
     <div className="space-y-6">
-      {inviteError && !showInviteModal && (
+      {inviteError && !isInviteModalOpen && (
         <div
           role="alert"
           className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3"
