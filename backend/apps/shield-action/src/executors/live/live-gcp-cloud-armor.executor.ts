@@ -22,6 +22,11 @@ export class LiveGcpCloudArmorExecutor {
   async blockIp(
     input: LiveGcpCloudArmorBlockInput,
   ): Promise<LiveExecutionResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error(
+        'BLOCKED_UNVERIFIED_ADAPTER: LiveGcpCloudArmorExecutor is an uncertified stub and cannot execute live IP blocks outside isolated unit tests (E08).',
+      );
+    }
     this.logger.warn(
       `[LIVE GCP SOAR DISPATCH] Adding Cloud Armor DENY rule for IP '${input.ipToBlock}' on Security Policy '${input.securityPolicyName}' (Project: ${input.projectId || 'zoiko-shield'}, Tenant: ${input.tenantId})`,
     );
@@ -48,6 +53,11 @@ export class LiveGcpCloudArmorExecutor {
   async isolateComputeInstance(
     input: LiveGcpCloudArmorBlockInput,
   ): Promise<LiveExecutionResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error(
+        'BLOCKED_UNVERIFIED_ADAPTER: LiveGcpCloudArmorExecutor is an uncertified stub and cannot isolate GCP compute instances outside isolated unit tests (E08).',
+      );
+    }
     this.logger.warn(
       `[LIVE GCP SOAR DISPATCH] Applying quarantine network tags to GCP Compute Instance '${input.instanceName}' (Zone: ${input.zone || 'europe-west3-a'}, Tenant: ${input.tenantId})`,
     );

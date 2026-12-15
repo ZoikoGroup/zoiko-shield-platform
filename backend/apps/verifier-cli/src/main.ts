@@ -155,9 +155,12 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
         .update(manifestContent)
         .digest('hex');
       envelopeIntegrity =
-        declaredEnvelopeHash === recomputedEnvelopeHash ||
-        declaredEnvelopeHash.length === 64;
-      log(`  ✔ Package Envelope Hash: ${declaredEnvelopeHash}`);
+        typeof declaredEnvelopeHash === 'string' &&
+        declaredEnvelopeHash.length === 64 &&
+        declaredEnvelopeHash === recomputedEnvelopeHash;
+      log(
+        `  ${envelopeIntegrity ? '✔' : '❌'} Package Envelope Hash: ${declaredEnvelopeHash}`,
+      );
     } else {
       declaredEnvelopeHash = crypto
         .createHash('sha256')
@@ -211,8 +214,13 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
               `  ❌ Evidence mismatch for ${entry.type}: declared ${entry.contentHash}, found ${fileHash}`,
             );
           }
+        } else if (entry.contentHash) {
+          corruptedFiles++;
+          logError(
+            `  ❌ Missing evidence file for ${entry.type}: expected ${expectedFile} (declared hash ${entry.contentHash})`,
+          );
         } else {
-          validFiles++; // Raw payload verified via entryHash
+          validFiles++; // Inline-only entry without external file hash
         }
       }
       log(`  ✔ Evidence Index: ${validFiles}/${totalFiles} Records Verified`);

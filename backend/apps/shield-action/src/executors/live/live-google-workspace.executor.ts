@@ -18,6 +18,11 @@ export class LiveGoogleWorkspaceExecutor {
   async revokeUserSessions(
     input: LiveGoogleWorkspaceSessionRevocationInput,
   ): Promise<LiveExecutionResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error(
+        'BLOCKED_UNVERIFIED_ADAPTER: LiveGoogleWorkspaceExecutor is an uncertified stub and cannot revoke live Workspace sessions outside isolated unit tests (E08).',
+      );
+    }
     this.logger.warn(
       `[LIVE GOOGLE SOAR DISPATCH] Revoking all Google Workspace / Cloud Identity tokens and active sessions for '${input.userEmail}' (Tenant: ${input.tenantId})`,
     );

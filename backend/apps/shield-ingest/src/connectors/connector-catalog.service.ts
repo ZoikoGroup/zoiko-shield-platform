@@ -20,6 +20,7 @@ import { ConnectorRegistry } from './core/connector-registry';
 import { ConnectorSyncService } from './services/sync.service';
 import { randomUUID } from 'crypto';
 import { ConnectorWebhookSecretService } from './services/connector-webhook-secret.service';
+import { assertSafeConnectorEgressUrl } from './security/ssrf-guard';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateConnectorDto {
@@ -256,6 +257,20 @@ export class ConnectorCatalogService {
       dto.tenantId,
       sourceRegion,
     );
+
+    // E02: Enforce SSRF egress policy on any URL-bearing connector configuration before persistence
+    const candidateUrls = [
+      (dto as any).endpointUrl,
+      (dto as any).baseUrl,
+      (dto as any).webhookUrl,
+      (dto as any).apiUrl,
+      dto.credentialReference && /^https?:\/\//i.test(dto.credentialReference)
+        ? dto.credentialReference
+        : undefined,
+    ].filter((u): u is string => typeof u === 'string' && u.trim().length > 0);
+    for (const candidate of candidateUrls) {
+      assertSafeConnectorEgressUrl(candidate);
+    }
 
     // A webhook connector must get its own signing secret. In production an
     // unconfigured vault fails the create before anything is written, rather

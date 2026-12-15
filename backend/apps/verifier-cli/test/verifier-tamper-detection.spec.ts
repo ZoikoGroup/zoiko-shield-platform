@@ -79,17 +79,23 @@ describe('Verifier CLI Adversarial Tamper Detection Suite (ADR-01 & Spec §9)', 
       },
     };
 
+    const manifestSerialized = JSON.stringify(manifest, null, 2);
     if (!overrides.missingManifest) {
       fs.writeFileSync(
         path.join(dir, 'manifest.json'),
-        JSON.stringify(manifest, null, 2),
+        manifestSerialized,
         'utf8',
       );
     }
 
+    const packageEnvelopeHash = crypto
+      .createHash('sha256')
+      .update(manifestSerialized)
+      .digest('hex');
+
     fs.writeFileSync(
       path.join(dir, 'envelope.json'),
-      JSON.stringify({ packageId, packageEnvelopeHash: '0'.repeat(64) }),
+      JSON.stringify({ packageId, packageEnvelopeHash }),
       'utf8',
     );
 

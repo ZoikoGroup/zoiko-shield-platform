@@ -151,6 +151,21 @@ export default function TeamPage() {
 
   return (
     <div className="space-y-6">
+      {inviteError && !showInviteModal && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3"
+        >
+          <span>{inviteError}</span>
+          <button
+            type="button"
+            onClick={() => setInviteError(null)}
+            className="text-rose-200 hover:text-white text-[11px] font-medium underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Header Banner */}
       <div className="surface-card rounded-2xl p-6 border border-slate-800/80 bg-gradient-to-r from-raised via-surface to-canvas shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">

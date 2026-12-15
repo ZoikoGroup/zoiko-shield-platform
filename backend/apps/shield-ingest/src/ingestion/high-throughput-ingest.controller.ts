@@ -4,6 +4,7 @@ import {
   Get,
   Body,
   Headers,
+  BadRequestException,
   HttpCode,
   HttpStatus,
   UseGuards,
@@ -40,7 +41,16 @@ export class HighThroughputIngestController {
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
     @Body() dto: IngestBatchStreamDto,
   ) {
-    const tenantId = tenantIdHeader || 'tenant-default';
+    const tenantId = (tenantIdHeader || '').trim();
+    if (
+      !tenantId ||
+      tenantId === 'tenant-default' ||
+      tenantId === 'default-tenant'
+    ) {
+      throw new BadRequestException(
+        'Valid x-tenant-id header is required for batch stream ingestion (E01/E03).',
+      );
+    }
     const rawEvents = Array.isArray(dto?.events) ? dto.events : [];
 
     this.logger.log(

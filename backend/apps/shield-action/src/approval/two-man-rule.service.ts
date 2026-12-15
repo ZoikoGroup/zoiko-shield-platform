@@ -59,17 +59,39 @@ export interface TwoManRuleTicket {
 @Injectable()
 export class TwoManRuleService {
   private readonly logger = new Logger(TwoManRuleService.name);
-  private readonly secretSigningKey =
-    process.env.TWO_MAN_SIGNING_KEY ||
-    'zoiko-two-man-rule-ephemeral-secret-key-2026';
+  private readonly secretSigningKey: string;
 
-  // In-memory registry of two-man authorization tickets
+  // In-memory registry of two-man authorization tickets (blocked in production — R12)
   private readonly tickets = new Map<string, TwoManRuleTicket>();
+
+  constructor() {
+    const envSecret = process.env.TWO_MAN_SIGNING_KEY?.trim();
+    if (!envSecret) {
+      if (process.env.NODE_ENV === 'test') {
+        this.secretSigningKey = crypto.randomBytes(32).toString('hex');
+      } else {
+        throw new Error(
+          'FATAL: TWO_MAN_SIGNING_KEY environment variable is required outside test mode (R13). Refusing to start with a default signing secret.',
+        );
+      }
+    } else {
+      this.secretSigningKey = envSecret;
+    }
+  }
+
+  private assertNotProductionInMemory(): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException(
+        'In-memory TwoManRuleService is disabled in production (R12). Use PostgreSQL-backed DualCustodyQuorumService.',
+      );
+    }
+  }
 
   /**
    * Submits a new Two-Man Rule dual-authorization ticket.
    */
   submitTicket(input: TwoManRuleTicketInput): TwoManRuleTicket {
+    this.assertNotProductionInMemory();
     if (!input.tenantId || !input.initiatorId || !input.proposalId) {
       throw new BadRequestException(
         'Missing required parameters: tenantId, initiatorId, and proposalId are mandatory.',
@@ -112,6 +134,7 @@ export class TwoManRuleService {
    * Approves a pending Two-Man Rule ticket by a distinct secondary authorized operator.
    */
   approveTicket(input: TwoManApprovalInput): TwoManRuleTicket {
+    this.assertNotProductionInMemory();
     const key = `${input.tenantId}:${input.ticketId}`;
     const ticket = this.tickets.get(key);
 

@@ -11,6 +11,7 @@ import { MeteringService } from '../metering/metering.service';
 import { StreamDeduplicationService } from '../deduplication/stream-deduplication.service';
 import { DlqReplayQuarantineService } from '../dlq/dlq-replay-quarantine.service';
 import { ConnectorCacheService } from './connector-cache.service';
+import { TelemetryReconciliationService } from './telemetry-reconciliation.service';
 import * as crypto from 'crypto';
 import { IsISO8601, IsOptional, IsString, MaxLength } from 'class-validator';
 
@@ -64,6 +65,8 @@ export class RawIngestService {
     private readonly deduplicationService?: StreamDeduplicationService,
     @Optional() private readonly dlqService?: DlqReplayQuarantineService,
     @Optional() private readonly connectorCache?: ConnectorCacheService,
+    @Optional()
+    private readonly reconciliationService?: TelemetryReconciliationService,
   ) {
     this.dlqService?.setReingestHandler((connectorId, headers, payload) =>
       this.processWebhookPayload(connectorId, headers, payload),
@@ -118,6 +121,8 @@ export class RawIngestService {
     const sourceEventId = payload.sourceEventId || payload.eventId || undefined;
 
     // 1. High-Performance In-Memory Bloom Filter Stream Deduplication
+    // E03: Never drop silently on a Bloom filter hit alone (false positives possible);
+    // always confirm against authoritative PostgreSQL storage before returning DUPLICATE_IGNORED.
     if (this.deduplicationService) {
       const dedupResult = this.deduplicationService.checkAndRegister(
         tenantId,
@@ -125,38 +130,57 @@ export class RawIngestService {
         payload,
       );
       if (dedupResult.isDuplicate) {
-        this.logger.warn(
-          `Stream duplicate discarded by Bloom filter for connector ${connectorId}, eventDigest: ${dedupResult.eventDigest}`,
-        );
+        const confirmedExisting = await this.prisma.rawEvent.findFirst({
+          where: {
+            tenant_id: tenantId,
+            connector_id: connectorId,
+            OR: [
+              ...(sourceEventId ? [{ source_event_id: sourceEventId }] : []),
+              { payload_hash: payloadHash },
+            ],
+          },
+        });
 
-        if (this.meteringService) {
-          try {
-            await this.meteringService.recordUsageObservation({
-              tenantId,
-              environmentId,
-              sourceType: connector.authentication_type || 'WEBHOOK',
-              rawEventId: `dedup-${dedupResult.eventDigest.substring(0, 16)}`,
-              usageState: 'DUPLICATE',
-              acceptedQuantity: 0,
-              billableQuantity: 0,
-            });
-          } catch (err) {
-            this.logger.warn(
-              `Failed to record duplicate usage observation: ${err}`,
-            );
+        if (confirmedExisting) {
+          this.logger.warn(
+            `Confirmed stream duplicate discarded for connector ${connectorId}, eventDigest: ${dedupResult.eventDigest}`,
+          );
+
+          if (this.meteringService) {
+            try {
+              await this.meteringService.recordUsageObservation({
+                tenantId,
+                environmentId,
+                sourceType: connector.authentication_type || 'WEBHOOK',
+                rawEventId: confirmedExisting.id,
+                usageState: 'DUPLICATE',
+                acceptedQuantity: 0,
+                billableQuantity: 0,
+              });
+            } catch (err) {
+              this.logger.warn(
+                `Failed to record duplicate usage observation: ${err}`,
+              );
+            }
           }
-        }
 
-        return {
-          id: `dedup-${dedupResult.eventDigest.substring(0, 16)}`,
-          tenantId,
-          environmentId,
-          connectorId,
-          sourceEventId,
-          payloadHash: dedupResult.eventDigest,
-          processingStatus: 'DUPLICATE_IGNORED',
-          receivedAt: new Date(),
-        };
+          this.reconciliationService?.recordOutcome(
+            confirmedExisting.tenant_id,
+            confirmedExisting.connector_id,
+            'DUPLICATE',
+          );
+
+          return {
+            id: confirmedExisting.id,
+            tenantId: confirmedExisting.tenant_id,
+            environmentId: confirmedExisting.environment_id,
+            connectorId: confirmedExisting.connector_id,
+            sourceEventId: confirmedExisting.source_event_id || sourceEventId,
+            payloadHash: confirmedExisting.payload_hash,
+            processingStatus: 'DUPLICATE_IGNORED',
+            receivedAt: confirmedExisting.received_at,
+          };
+        }
       }
     }
 
@@ -193,6 +217,12 @@ export class RawIngestService {
             );
           }
         }
+
+        this.reconciliationService?.recordOutcome(
+          existing.tenant_id,
+          existing.connector_id,
+          'DUPLICATE',
+        );
 
         return {
           id: existing.id,
@@ -317,6 +347,14 @@ export class RawIngestService {
         `Failed to emit Kafka event: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+
+    this.reconciliationService?.recordOutcome(
+      rawEvent.tenant_id,
+      rawEvent.connector_id,
+      rawEvent.processing_status === 'QUARANTINED'
+        ? 'QUARANTINED'
+        : 'PROCESSED',
+    );
 
     return {
       id: rawEvent.id,

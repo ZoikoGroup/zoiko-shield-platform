@@ -40,34 +40,60 @@ export class PqcDualSignerService {
   private readonly pqcPublicKeyBase64: string;
 
   constructor() {
-    if (
-      process.env.NODE_ENV === 'production' &&
-      !process.env.ANCHOR_KMS_KEY_VERSION &&
-      !process.env.ANCHOR_SIGNING_PRIVATE_KEY_PEM
-    ) {
+    const isProd = process.env.NODE_ENV === 'production';
+    const classicalPem = process.env.ANCHOR_SIGNING_PRIVATE_KEY_PEM?.trim();
+    const pqcSeedHex = process.env.ANCHOR_PQC_SEED_HEX?.trim();
+
+    if (isProd && (!classicalPem || !pqcSeedHex)) {
       throw new Error(
-        'FATAL: PqcDualSignerService refuses to generate ephemeral in-memory signing keys in production (E10). Configure ANCHOR_KMS_KEY_VERSION or managed key custody.',
+        'FATAL: PqcDualSignerService refuses to generate ephemeral in-memory signing keys in production (E10). Configure both ANCHOR_SIGNING_PRIVATE_KEY_PEM and ANCHOR_PQC_SEED_HEX (64 hex chars / 32 bytes).',
       );
     }
 
-    this.keyId = `pqc-hsm-${crypto.randomUUID().slice(0, 8)}`;
+    this.keyId =
+      process.env.ANCHOR_PQC_KEY_ID?.trim() ||
+      `pqc-hsm-${crypto.randomUUID().slice(0, 8)}`;
 
-    // 1. Initialize Classical ECDSA P-256 Keypair
-    const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', {
-      namedCurve: 'prime256v1',
-    });
-    this.classicalPrivateKey = privateKey;
-    this.classicalPublicKeyPem = publicKey
-      .export({ type: 'spki', format: 'pem' })
-      .toString();
+    // 1. Initialize Classical ECDSA P-256 Keypair (persistent PEM if configured, ephemeral only outside production)
+    if (classicalPem) {
+      const privateKey = crypto.createPrivateKey(classicalPem);
+      const publicKey = crypto.createPublicKey(privateKey);
+      this.classicalPrivateKey = privateKey;
+      this.classicalPublicKeyPem = publicKey
+        .export({ type: 'spki', format: 'pem' })
+        .toString();
+    } else {
+      const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', {
+        namedCurve: 'prime256v1',
+      });
+      this.classicalPrivateKey = privateKey;
+      this.classicalPublicKeyPem = publicKey
+        .export({ type: 'spki', format: 'pem' })
+        .toString();
+    }
 
-    // 2. Initialize FIPS 204 ML-DSA-65 key material.
-    const pqcKeys = ml_dsa65.keygen();
-    this.pqcPrivateKey = pqcKeys.secretKey;
-    this.pqcPublicKeyBase64 = Buffer.from(pqcKeys.publicKey).toString('base64');
+    // 2. Initialize FIPS 204 ML-DSA-65 key material (deterministic managed seed if configured, ephemeral only outside production)
+    if (pqcSeedHex) {
+      if (!/^[0-9a-fA-F]{64}$/.test(pqcSeedHex)) {
+        throw new Error(
+          'FATAL: ANCHOR_PQC_SEED_HEX must be exactly 64 hex characters (32 bytes).',
+        );
+      }
+      const pqcKeys = ml_dsa65.keygen(Buffer.from(pqcSeedHex, 'hex'));
+      this.pqcPrivateKey = pqcKeys.secretKey;
+      this.pqcPublicKeyBase64 = Buffer.from(pqcKeys.publicKey).toString(
+        'base64',
+      );
+    } else {
+      const pqcKeys = ml_dsa65.keygen();
+      this.pqcPrivateKey = pqcKeys.secretKey;
+      this.pqcPublicKeyBase64 = Buffer.from(pqcKeys.publicKey).toString(
+        'base64',
+      );
+    }
 
     this.logger.log(
-      `Initialized PQC Hybrid Dual-Signer [KeyId: ${this.keyId}] (ECDSA-P256 + ML-DSA-65)`,
+      `Initialized PQC Hybrid Dual-Signer [KeyId: ${this.keyId}] (ECDSA-P256 + ML-DSA-65, custody=${classicalPem && pqcSeedHex ? 'PERSISTENT' : 'EPHEMERAL_NON_PROD'})`,
     );
   }
 

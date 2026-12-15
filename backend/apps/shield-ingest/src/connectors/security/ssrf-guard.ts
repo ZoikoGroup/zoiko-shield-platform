@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import * as dns from 'dns';
 import * as net from 'net';
 
 const BLOCKED_HOSTNAMES = new Set([
@@ -69,6 +70,51 @@ export function assertSafeConnectorEgressUrl(rawUrl: string): URL {
     throw new BadRequestException(
       `Connector egress IPv6 '${host}' is in a private or reserved range`,
     );
+  }
+
+  return parsed;
+}
+
+/**
+ * E02: Async SSRF egress validator with DNS resolution check.
+ * Prevents DNS-rebinding / public-hostname-to-private-IP bypasses (e.g. resolving to 169.254.169.254 or 127.0.0.1).
+ */
+export async function assertSafeConnectorEgressUrlResolved(
+  rawUrl: string,
+): Promise<URL> {
+  const parsed = assertSafeConnectorEgressUrl(rawUrl);
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+
+  if (net.isIP(host) !== 0) {
+    return parsed;
+  }
+
+  let records: dns.LookupAddress[];
+  try {
+    records = await dns.promises.lookup(host, { all: true });
+  } catch {
+    throw new BadRequestException(
+      `Connector egress host '${host}' could not be resolved safely`,
+    );
+  }
+
+  if (!records || records.length === 0) {
+    throw new BadRequestException(
+      `Connector egress host '${host}' returned no DNS records`,
+    );
+  }
+
+  for (const rec of records) {
+    if (rec.family === 4 && isPrivateOrReservedIpv4(rec.address)) {
+      throw new BadRequestException(
+        `Connector egress host '${host}' resolved to private/reserved IPv4 '${rec.address}'`,
+      );
+    }
+    if (rec.family === 6 && isPrivateOrReservedIpv6(rec.address)) {
+      throw new BadRequestException(
+        `Connector egress host '${host}' resolved to private/reserved IPv6 '${rec.address}'`,
+      );
+    }
   }
 
   return parsed;

@@ -557,7 +557,8 @@ describe('Settings', () => {
     render(<CustomerSettingsSection />);
     await invite();
 
-    expect(await screen.findByText(/Invitation created for new.member@example.test/)).toHaveTextContent('tok-123');
+    const noticeEl = await screen.findByText(/Invitation created and queued for email delivery to new.member@example.test/);
+    expect(noticeEl).not.toHaveTextContent('tok-123');
     const [, init] = callsTo(spy, 'POST', `/api/v1/tenants/${TENANT_ID}/invitations`)[0];
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({ invitedEmail: 'new.member@example.test', roleId: 'r-owner' });
     await waitFor(() => expect(callsTo(spy, 'GET', `/api/v1/tenants/${TENANT_ID}/invitations`).length).toBeGreaterThanOrEqual(2));

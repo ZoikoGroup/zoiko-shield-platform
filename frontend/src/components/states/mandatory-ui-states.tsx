@@ -221,10 +221,10 @@ export const UnauthorizedState: React.FC<
     onStepUpAuth?: () => void;
   }
 > = ({
-  title = 'Step-Up Authentication Required (FIDO2 / WebAuthn)',
-  message = 'Access to this action is restricted by Cedar Policy. High-privilege mutation requires hardware token attestation.',
-  cedarPolicyDenialReason = 'CEDAR_POLICY_DENY: Insufficient authorization tier for live modification',
-  stepupChallengeRequired = true,
+  title = 'Access Denied',
+  message = 'You do not have permission to perform this action or your session requires re-authentication.',
+  cedarPolicyDenialReason,
+  stepupChallengeRequired = false,
   onStepUpAuth,
 }) => (
   <div

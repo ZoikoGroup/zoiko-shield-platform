@@ -134,8 +134,23 @@ export class StandaloneVerifierRunner {
       !!options.allowSelfSignedWitness;
     const humanApprovalBindingValid = !!envelope.humanSignatures?.length;
 
+    // 1b. Verify ManifestCore hash binding if declared
+    let manifestCoreHashMatch = true;
+    const declaredCoreHash =
+      manifest.manifestCoreHash ?? envelope.manifestCoreHash;
+    if (manifest.manifestCore && declaredCoreHash) {
+      const recomputedCoreHash = crypto
+        .createHash('sha256')
+        .update(JSON.stringify(manifest.manifestCore))
+        .digest('hex');
+      manifestCoreHashMatch = recomputedCoreHash === declaredCoreHash;
+    } else if (declaredCoreHash && !manifest.manifestCore) {
+      manifestCoreHashMatch = false;
+    }
+
     const isFullyCompliant =
       envelopeIntegrity &&
+      manifestCoreHashMatch &&
       merkleRootIntegrity &&
       corruptedFiles === 0 &&
       validFiles === totalFiles;
@@ -165,7 +180,7 @@ export class StandaloneVerifierRunner {
       verifierVersion: '1.0.0-airgap-sea',
       checks: {
         envelopeIntegrity,
-        manifestCoreHashMatch: true,
+        manifestCoreHashMatch,
         merkleRootIntegrity,
         evidenceFilesIntegrity: {
           totalFiles,

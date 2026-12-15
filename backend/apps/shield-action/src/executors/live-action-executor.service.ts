@@ -86,8 +86,12 @@ export class LiveActionExecutorService {
 
     let observedEffect: Record<string, any> = {};
     let rollbackAction: string | undefined;
+    let executionStatus: ExecutionReceipt['status'] = isSim
+      ? 'SIMULATED'
+      : 'EXECUTED';
 
-    switch (input.actionType) {
+    try {
+      switch (input.actionType) {
       case 'BLOCK_PERIMETER_IP': {
         if (!isSim) {
           const res = await this.gcpCloudArmor.blockIp({
@@ -241,6 +245,29 @@ export class LiveActionExecutorService {
         };
         rollbackAction = 'COMPENSATE_GENERIC_ACTION';
         break;
+      }
+    } catch (err: any) {
+      const msg = String(err?.message || err || '');
+      const code = String(err?.code || err?.name || '');
+      const isTimeout =
+        /timeout|timed out|ETIMEDOUT|ECONNABORTED|AbortError/i.test(
+          `${code} ${msg}`,
+        );
+      if (isTimeout) {
+        // E08: Ambiguous provider timeout must become UNKNOWN (never retried blindly)
+        this.logger.warn(
+          `[E08 AMBIGUOUS TIMEOUT] Action '${input.actionType}' on '${input.targetRef}' timed out; marking UNKNOWN for reconciliation (no blind retry).`,
+        );
+        executionStatus = 'UNKNOWN';
+        observedEffect = {
+          ambiguousTimeout: true,
+          reconciliationRequired: true,
+          retryAllowed: false,
+          error: msg,
+        };
+      } else {
+        throw err;
+      }
     }
 
     const payloadToSign = JSON.stringify({
@@ -249,7 +276,7 @@ export class LiveActionExecutorService {
       tenantId: input.tenantId,
       actionType: input.actionType,
       targetRef: input.targetRef,
-      status: isSim ? 'SIMULATED' : 'EXECUTED',
+      status: executionStatus,
       observedEffect,
       executedAt: now,
     });
@@ -265,7 +292,7 @@ export class LiveActionExecutorService {
       tenantId: input.tenantId,
       actionType: input.actionType,
       targetRef: input.targetRef,
-      status: isSim ? 'SIMULATED' : 'EXECUTED',
+      status: executionStatus,
       executedAt: now,
       observedEffect,
       rollbackCapability: {

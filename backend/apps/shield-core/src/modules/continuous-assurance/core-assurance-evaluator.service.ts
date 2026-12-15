@@ -4,7 +4,12 @@ import * as crypto from 'crypto';
 export type CoreFramework = 'SOC2_TYPE2' | 'ISO_27001_2022';
 
 export type ControlState =
-  'COMPLETE' | 'INCOMPLETE' | 'STALE' | 'UNKNOWN' | 'FAILED';
+  | 'COMPLETE'
+  | 'INCOMPLETE'
+  | 'STALE'
+  | 'UNKNOWN'
+  | 'FAILED'
+  | 'NOT_APPLICABLE';
 
 export interface CoreControlEvaluationInput {
   tenantId: string;
@@ -22,6 +27,8 @@ export interface CoreControlEvaluationInput {
     | 'ISO27001-A8.24-CRYPTOGRAPHY';
   framework: CoreFramework;
   evidenceDigests: string[];
+  /** E11: Optional signed rationale when a control is not applicable to the tenant's scope. */
+  notApplicableRationale?: string;
   observedMetrics: {
     mfaEnforcedPercent?: number;
     unpatchedCriticalVulns?: number;
@@ -71,6 +78,21 @@ export class CoreAssuranceEvaluatorService {
 
     const evaluatedAt = new Date().toISOString();
     const evaluationId = `eval-core-${crypto.randomUUID()}`;
+
+    // E11: Explicit NOT_APPLICABLE requires a non-empty rationale
+    if (
+      typeof input.notApplicableRationale === 'string' &&
+      input.notApplicableRationale.trim().length > 0
+    ) {
+      return this.buildResult(
+        evaluationId,
+        input,
+        'NOT_APPLICABLE',
+        0,
+        `Control marked NOT_APPLICABLE: ${input.notApplicableRationale.trim()}`,
+        evaluatedAt,
+      );
+    }
 
     // Freshness check: if evidence is older than 72 hours, state becomes STALE
     const evidenceAge = input.observedMetrics.evidenceAgeHours ?? 2;

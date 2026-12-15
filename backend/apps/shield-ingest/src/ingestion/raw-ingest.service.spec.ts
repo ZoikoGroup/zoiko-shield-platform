@@ -106,7 +106,7 @@ describe('RawIngestService', () => {
     expect(prismaMock.rawEvent.create).not.toHaveBeenCalled();
   });
 
-  it('should discard duplicate via StreamDeduplicationService Bloom filter before database query', async () => {
+  it('should confirm Bloom filter duplicate against database before discarding (E03 zero false-positive drops)', async () => {
     const dedupMock = {
       checkAndRegister: jest.fn().mockReturnValue({
         isDuplicate: true,
@@ -126,6 +126,16 @@ describe('RawIngestService', () => {
     const serviceWithDedup =
       moduleWithDedup.get<RawIngestService>(RawIngestService);
     prismaMock.connectorInstance.findUnique.mockResolvedValue(mockConnector);
+    prismaMock.rawEvent.findFirst.mockResolvedValue({
+      id: 'raw-existing-bloom',
+      tenant_id: 'tenant-1',
+      environment_id: 'env-1',
+      connector_id: 'conn-123',
+      source_event_id: 'evt-bloom-dup',
+      payload_hash: 'dedup-hash-1234567890abcdef',
+      processing_status: 'ACCEPTED',
+      received_at: new Date(),
+    });
 
     const result = await serviceWithDedup.processWebhookPayload(
       'conn-123',
@@ -134,7 +144,7 @@ describe('RawIngestService', () => {
     );
 
     expect(result.processingStatus).toBe('DUPLICATE_IGNORED');
-    expect(prismaMock.rawEvent.findFirst).not.toHaveBeenCalled();
+    expect(prismaMock.rawEvent.findFirst).toHaveBeenCalled();
     expect(prismaMock.rawEvent.create).not.toHaveBeenCalled();
   });
 

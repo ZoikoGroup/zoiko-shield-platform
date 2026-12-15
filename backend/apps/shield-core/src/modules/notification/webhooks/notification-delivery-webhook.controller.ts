@@ -4,10 +4,12 @@ import {
   Body,
   Headers,
   BadRequestException,
+  UnauthorizedException,
   HttpCode,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PublicEndpoint } from '../../../security/endpoint-access.decorator';
 
@@ -41,6 +43,36 @@ export class NotificationDeliveryWebhookController {
   ) {
     if (!payload.deliveryId || !payload.status) {
       throw new BadRequestException('deliveryId and status are mandatory');
+    }
+
+    // R08: Verify webhook HMAC-SHA256 signature (fail closed in production or whenever secret is configured)
+    const webhookSecret = process.env.NOTIFICATION_WEBHOOK_SECRET?.trim();
+    if (process.env.NODE_ENV === 'production' && !webhookSecret) {
+      throw new UnauthorizedException(
+        'Notification delivery webhook secret is not configured (R08 fail-closed).',
+      );
+    }
+    if (webhookSecret) {
+      const providedSig = (signature || payload.signature || '').trim();
+      if (!providedSig) {
+        throw new UnauthorizedException(
+          'Missing x-webhook-signature header on delivery status webhook.',
+        );
+      }
+      const expectedSig = crypto
+        .createHmac('sha256', webhookSecret)
+        .update(JSON.stringify(payload))
+        .digest('hex');
+      const providedBuf = Buffer.from(providedSig, 'utf8');
+      const expectedBuf = Buffer.from(expectedSig, 'utf8');
+      if (
+        providedBuf.length !== expectedBuf.length ||
+        !crypto.timingSafeEqual(providedBuf, expectedBuf)
+      ) {
+        throw new UnauthorizedException(
+          'Invalid delivery status webhook signature.',
+        );
+      }
     }
 
     this.logger.log(

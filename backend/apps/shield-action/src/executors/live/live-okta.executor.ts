@@ -18,6 +18,11 @@ export class LiveOktaExecutor {
   async revokeUserSessions(
     input: LiveOktaSessionRevocationInput,
   ): Promise<LiveExecutionResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error(
+        'BLOCKED_UNVERIFIED_ADAPTER: LiveOktaExecutor is an uncertified stub and cannot revoke live Okta sessions outside isolated unit tests (E08).',
+      );
+    }
     this.logger.warn(
       `[LIVE SOAR DISPATCH] Revoking all Okta sessions and tokens for User '${input.oktaUserId}' (${input.userEmail}) (Tenant: ${input.tenantId})`,
     );

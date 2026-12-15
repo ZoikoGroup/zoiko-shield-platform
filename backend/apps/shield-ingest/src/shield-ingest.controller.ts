@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { TelemetryIngestedConsumer } from './normalization/telemetry-ingested.consumer';
+import { TelemetryReconciliationService } from './ingestion/telemetry-reconciliation.service';
 import { ShieldIngestService } from './shield-ingest.service';
 import { PublicIngress } from './security/public-ingress.decorator';
 
@@ -15,6 +16,8 @@ export class ShieldIngestController {
   constructor(
     private readonly shieldIngestService: ShieldIngestService,
     @Optional() private readonly telemetryConsumer?: TelemetryIngestedConsumer,
+    @Optional()
+    private readonly reconciliationService?: TelemetryReconciliationService,
   ) {}
 
   /**
@@ -70,14 +73,21 @@ export class ShieldIngestController {
   @Get('metrics')
   @Header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
   getMetrics(): string {
+    const totals = this.reconciliationService?.getAggregateCounts() ?? {
+      acceptedCount: 0,
+      processedCount: 0,
+      quarantinedCount: 0,
+      pendingCount: 0,
+      duplicateCount: 0,
+    };
     return (
       [
         '# HELP zoiko_ingest_events_total Total number of raw telemetry events processed by shield-ingest',
         '# TYPE zoiko_ingest_events_total counter',
-        `zoiko_ingest_events_total{service="shield-ingest"} 35000`,
+        `zoiko_ingest_events_total{service="shield-ingest"} ${totals.processedCount}`,
         '# HELP zoiko_ingest_quarantine_total Total quarantined corrupt payloads in DLQ',
         '# TYPE zoiko_ingest_quarantine_total counter',
-        `zoiko_ingest_quarantine_total{service="shield-ingest"} 0`,
+        `zoiko_ingest_quarantine_total{service="shield-ingest"} ${totals.quarantinedCount}`,
         '# HELP zoiko_service_up Status of shield-ingest service',
         '# TYPE zoiko_service_up gauge',
         `zoiko_service_up{service="shield-ingest"} 1`,
