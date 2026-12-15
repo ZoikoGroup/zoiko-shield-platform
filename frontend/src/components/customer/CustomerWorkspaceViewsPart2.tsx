@@ -2229,14 +2229,13 @@ export function CustomerSettingsSection() {
     setNotice(null);
     setActionError(null);
     (async () => {
-      const res = await backend.post<{ invitationId: string; expiresAt: string; token: string }>(
+      const res = await backend.post<{ invitationId: string; expiresAt: string }>(
         await tenantPath("/invitations"),
         { invitedEmail: inviteEmail.trim(), roleId: inviteRole },
         { confirmed: true },
       );
       setNotice(
-        `Invitation created for ${inviteEmail.trim()} (expires ${fmtDateTime(res?.expiresAt)}). ` +
-          `The platform does not email it; share this one-time token with the invitee: ${res?.token ?? "—"}`,
+        `Invitation created and queued for email delivery to ${inviteEmail.trim()} (expires ${fmtDateTime(res?.expiresAt)}).`,
       );
       setInviteEmail("");
       setInviteRole("");

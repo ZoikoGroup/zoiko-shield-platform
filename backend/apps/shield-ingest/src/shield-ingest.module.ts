@@ -32,6 +32,7 @@ import { HighThroughputBatchBufferService } from './ingestion/high-throughput-ba
 import { AwsCloudTrailPollerService } from './connectors/workers/aws-cloudtrail-poller.service';
 import { AzureMonitorPollerService } from './connectors/workers/azure-monitor-poller.service';
 import { RawIngestService } from './ingestion/raw-ingest.service';
+import { TelemetryReconciliationService } from './ingestion/telemetry-reconciliation.service';
 import { QuarantineService } from './ingestion/quarantine.service';
 import { ConnectorCacheService } from './ingestion/connector-cache.service';
 import { ConnectorCatalogController } from './connectors/connector-catalog.controller';
@@ -215,6 +216,7 @@ import { dbScopeMiddleware } from '../../../libs/database/src';
     DLQReplayWorker,
     QuarantineService,
     RawIngestService,
+    TelemetryReconciliationService,
     ConnectorCatalogService,
     ConnectorWebhookSecretService,
     ConnectorActivityService,

@@ -225,14 +225,6 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
                   <FileText className="w-3.5 h-3.5" />
                   <span>Prerequisite Commercial Order (`orderId`)</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSeedOrder}
-                  className="text-[11px] font-mono text-purple-400 hover:text-purple-300 underline flex items-center gap-1"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  <span>Seed New Commercial Order</span>
-                </button>
               </div>
               <input
                 type="text"
@@ -243,7 +235,7 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
                 placeholder="Approved CommercialOrder UUID"
               />
               <p className="text-[11px] text-slate-500">
-                Backed by `POST /api/v1/onboarding/organization` (CommercialAccount → Product → Order validation chain).
+                Backed by `POST /api/v1/onboarding` (CommercialAccount → Product → Order validation chain).
               </p>
             </div>
 

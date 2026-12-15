@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { isProductionRuntime } from '../provider-registry/synthetic-output-guard';
 
 export type AiProvider =
   'VERTEX_AI_GEMINI' | 'AZURE_OPENAI' | 'DETERMINISTIC_FALLBACK';
@@ -94,6 +95,11 @@ export class AiSafetyCircuitBreakerService {
     input: ThreatInvestigationInput,
     startTime: number,
   ): Promise<ThreatInvestigationOutput> {
+    if (isProductionRuntime()) {
+      throw new Error(
+        'VERTEX_AI_UNCONFIGURED: Simulated Vertex AI stub is disabled in production (E09)',
+      );
+    }
     const analysisId = `ai-vtx-${crypto.randomUUID()}`;
     const groundedEvidence = input.evidenceIds.filter((id) => id.length > 0);
 
@@ -116,6 +122,11 @@ export class AiSafetyCircuitBreakerService {
     input: ThreatInvestigationInput,
     startTime: number,
   ): Promise<ThreatInvestigationOutput> {
+    if (isProductionRuntime()) {
+      throw new Error(
+        'AZURE_OPENAI_UNCONFIGURED: Simulated Azure OpenAI stub is disabled in production (E09)',
+      );
+    }
     const analysisId = `ai-az-${crypto.randomUUID()}`;
     const groundedEvidence = input.evidenceIds.filter((id) => id.length > 0);
 

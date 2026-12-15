@@ -7,6 +7,7 @@ import { formatTimestamp } from "@/lib/utils";
 import { useContractSources, sourceData, sourceList } from "@/lib/contract-state";
 import { ContractSurface, UnbackedField } from "@/components/contracts/ContractSurface";
 import { G01_CLAIM_REGISTRY } from "@/lib/assurance-primitives";
+import { getConfiguredSubprocessors } from "@/lib/trust-config";
 
 /**
  * W38 — Service status, trust and support center.
@@ -329,7 +330,7 @@ export default function TrustCenterPage() {
         {/* G01: Public Assurance & Claim Registry (C01-C23) */}
         <Section
           title="G01 Public Assurance & Claim Governance Registry"
-          requirement="Fail-closed verification status of public security, compliance, cryptographic, and legal entity claims (Contracting Entity: Zoiko Shield Inc.)."
+          requirement="Fail-closed verification status of public security, compliance, cryptographic, and legal entity claims (Contracting Entity: Subject to Legal confirmation)."
           count={G01_CLAIM_REGISTRY.length}
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -465,6 +466,41 @@ export default function TrustCenterPage() {
             </div>
           )}
         </Section>
+
+        <Section
+          title="Hosting and subprocessors"
+          requirement="W05: Subprocessor entries are rendered strictly from configuration (NEXT_PUBLIC_HOSTING_SUBPROCESSORS_JSON). No processor is shown without a config source."
+          count={getConfiguredSubprocessors().length}
+        >
+          {getConfiguredSubprocessors().length === 0 ? (
+            <p className="text-xs font-mono text-slate-400">
+              No hosting subprocessors configured in this environment. Final subprocessor schedule is published only after Legal and SRE DPA confirmation.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {getConfiguredSubprocessors().map((sp) => (
+                <div key={`${sp.name}-${sp.region}`} className="rounded-xl border border-line bg-canvas/70 p-3 space-y-1">
+                  <div className="text-xs font-semibold text-slate-100">{sp.name}</div>
+                  <div className="text-[11px] font-mono text-slate-400">
+                    {sp.role} · {sp.region} · source: {sp.source}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+
+        <div id="vulnerability-disclosure">
+          <Section
+            title="Vulnerability disclosure policy"
+            requirement="W09: Canonical disclosure policy referenced by /.well-known/security.txt. Incident support is handled separately from security vulnerability intake."
+          >
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Security researchers and customers reporting suspected vulnerabilities should follow our coordinated disclosure process referenced in{" "}
+              <code className="font-mono text-cyan-300">/.well-known/security.txt</code>. Security mailbox and PGP key details are published once confirmed by CISO and Legal.
+            </p>
+          </Section>
+        </div>
 
         <Section
           title="Support, incident communications and subscription"

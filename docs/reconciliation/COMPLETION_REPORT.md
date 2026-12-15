@@ -85,10 +85,10 @@ Status values: `PASS` | `FAIL` | `NOT_RUN` | `BLOCKED` | `DEFERRED (Plan-Only)` 
 | **E05** | V05 | `PARTIAL (P0 Unit PASS, P1 Deferred)` | Verified `resource-deduplication.service.spec.ts` & asset/entity schemas pass; P1 richer posture & external intel enrichment deferred by scope. | Product (P1 approval) |
 | **E06** | V05 | `DEFERRED (Plan-Only)` | P1 — Threat hunting copilot & exposure management planned; no live LLM key configured. | Product, AI Safety |
 | **E07** | V07 | `PARTIAL (Kill-Switch PASS, KMS/G1 BLOCKED)` | Added fail-closed `ENABLE_LIVE_ACTIONS !== 'true'` kill-switch gate in `live-action-executor.service.ts`; hardened R12/R13. Non-exportable GCP KMS signing key & `0/8` G1 sign-offs remain blocked. | CISO, SRE, 8 G1 Approvers |
-| **E08** | V08 | `BLOCKED` | All 5 live provider executors are stubs; live execution remains fail-closed. Requires isolated provider sandboxes, `ADR-05`, and signed G1 gate. | CISO, Vendor/Partner, SRE |
+| **E08** | V08 | `BLOCKED (Timeout/Stub Guards PASS)` | All 5 live stub executors fail closed (`BLOCKED_UNVERIFIED_ADAPTER`); `LiveActionExecutorService` maps ambiguous timeouts to `UNKNOWN` with `retryAllowed: false` (`batch2-e08-timeout.spec.ts` PASS). Live execution requires isolated provider sandboxes, `ADR-05`, and `8/8` G1 sign-off. | CISO, Vendor/Partner, SRE |
 | **E09** | V06 | `BLOCKED` | `GroundingGateGuard`, prompt-injection, and fallback tests pass; live LLM evaluation & human review blocked on approved provider API key. | AI Safety Officer, Engineering |
 | **E10** | V09 | `PARTIAL (Prod Guard PASS, HSM/Witness BLOCKED)` | `PqcDualSignerService` now fails closed in production if KMS/managed key config is missing; `verifier-cli` offline/tamper tests pass. Live Cloud HSM & RFC 3161 witness blocked on GCP infra. | Security, SRE |
-| **E11** | V10 | `PASS` | Removed hardcoded `100` / `98.4` / `92%` compliance scores in `compliance/page.tsx`; Prisma control freshness/coverage/exception schema & unit tests pass. | Compliance |
+| **E11** | V10 | `PASS` | `CoreAssuranceEvaluatorService` supports `COMPLETE`/`INCOMPLETE`/`STALE`/`UNKNOWN`/`FAILED`/`NOT_APPLICABLE` (`batch2-e11-freshness.spec.ts` & `core-assurance-evaluator.spec.ts` PASS); hardcoded `/compliance` scores removed. | None (in-repo) |
 | **E12** | V10, V13 | `DEFERRED (Plan-Only)` | P1 — DORA/NIS2/PCI deferral ADR collision (`ADR-08`) flagged; no new regulatory packs added. | Legal, Compliance |
 | **E13** | V10 | `PARTIAL (Unit PASS, Cloud BLOCKED)` | Offboarding, legal-hold, and 35-day backup-expiry unit tests pass; live Cloud SQL / GCS WORM deletion proof blocked on GCP infra. | DPO/Legal, SRE |
 | **E14** | V12 | `PARTIAL (GCP-0061 Fixed in IaC, Cloud BLOCKED)` | Fixed Trivy `GCP-0061` in `infrastructure/tofu/regional-cell/{main,variables}.tf` with parameterized `master_authorized_networks_config`. Live GCP cell provisioning, DR failover drills, and Cosign (`ADR-23`) remain blocked on SRE/cloud access. | SRE, CISO |
@@ -96,7 +96,33 @@ Status values: `PASS` | `FAIL` | `NOT_RUN` | `BLOCKED` | `DEFERRED (Plan-Only)` 
 
 ---
 
-## 4. Remaining Risks, Rollback & Deployment Steps
+## 4. Acceptance Matrix Execution Record (V01–V14 — Checkpoint C3 Local Run)
+
+- **Head Commit SHA:** `a61be69eb2282d076810e75be29453e531e29fe9` (branch `Aditya`) + uncommitted E03 runtime wiring in `shield-ingest.module.ts`, `raw-ingest.service.ts`, and `telemetry-reconciliation.service.ts`
+- **Timestamp:** `2026-12-15T09:00:14+05:30`
+- **Environment:** Local Windows workstation (`Node.js`, Jest, Vitest, `tsc`) — **Mocked/local runs are NOT production proof.**
+- **Test Data:** Synthetic unit/golden fixtures only (zero production customer data, zero real provider calls, zero real SMTP sends).
+
+| Scenario | Mapped Gap | Result | Command / Suite Evidence | Production Proof Boundary |
+|---|---|---|---|---|
+| **V01** | G02/G11/G12 | `PASS (Local/Unit)` | `onboarding.service.spec.ts` (PASS, included in `25/25` suites / `224/224` tests) | Live passkey + real commercial order DB flow requires staging. |
+| **V02** | G02/G08 | `PASS (Local/Unit)` | `cross-tenant-isolation.spec.ts`, `reconciliation-e01-sse.spec.ts` (PASS) | Regional GCP resource inventory & backup/restore isolation **BLOCKED** on SRE. |
+| **V03** | G09/G03 | `PASS (Local/Unit)` | `webhook-signature.guard.spec.ts`, `ssrf-guard.spec.ts`, `raw-ingest.service.spec.ts` (PASS) | Live vendor sandbox runs **BLOCKED** on external provider test tenants. |
+| **V04** | G03/G05 | `PASS (Local/Unit)` | `telemetry-reconciliation.service.spec.ts`, `dlq-replay.worker.spec.ts`, `raw-ingest.service.spec.ts` (PASS); `TelemetryReconciliationService` wired in `shield-ingest.module.ts:219` & called at runtime in `raw-ingest.service.ts:197-201,323-329` | DB/broker crash fault-injection & 15k eps load test **BLOCKED** on staging GCP cell. |
+| **V05** | G07/G08 | `PASS (Local/Unit)` | `reconciliation-e04-golden-corpus.spec.ts`, `resource-deduplication.service.spec.ts` (PASS) | Live hunt against production telemetry **BLOCKED** on staging data & LLM key. |
+| **V06** | G10 | `BLOCKED` (Local Guardrails PASS) | `prompt-injection.spec.ts`, `tenant-vector-store.service.spec.ts` (PASS locally) | No live LLM provider key configured; no human review of real-context AI outputs (**AI Safety Officer**). |
+| **V07** | G04 | `PASS (Local/Unit)` | `dual-custody-quorum.spec.ts`, `reconciliation-r12-r13-e07.spec.ts` (PASS) | Non-exportable GCP KMS signing key **BLOCKED** on SRE. |
+| **V08** | G04/G09 | `BLOCKED` | `ENABLE_LIVE_ACTIONS` fail-closed; `LiveCrowdstrikeExecutor` throws `BLOCKED_UNVERIFIED_ADAPTER` outside tests | Requires `8/8` G1 gate ratification (`0/8` signed) & isolated provider test tenants (**CISO / Vendor**). |
+| **V09** | G06 | `PASS (Local/Offline)` | `verifier-tamper-detection.spec.ts`, `verifier-airgap-standalone.spec.ts` (PASS) | Live Cloud HSM checkpoint signing & external RFC 3161 witness **BLOCKED** on SRE. |
+| **V10** | G06/G08 | `PASS (Local/Unit)` | `continuous-control-evaluation.spec.ts`, `deletion-attestation.service.spec.ts`, `backup-expiry.service.spec.ts`, `legal-hold.service.spec.ts` (PASS) | Live Cloud SQL / GCS WORM deletion reconciliation **BLOCKED** on SRE / DPO. |
+| **V11** | G11 | `BLOCKED` (Local Unit PASS) | `reconciliation-r08-r11.spec.ts`, `transactional-email.service.spec.ts`, `domain-event-notification.consumer.spec.ts` (PASS) | Controlled-mailbox real SMTP delivery/bounce test **BLOCKED** on approved SMTP relay credentials. |
+| **V12** | G05 | `BLOCKED` | OpenTofu `GCP-0061` fixed (`regional-cell/{main,variables}.tf`) | GCP regional cell provisioning, signed artifact deploy (`ADR-23`), restore & failover drills **BLOCKED** on SRE. |
+| **V13** | G12/G01 | `PASS (Local/Unit)` | `reconciliation-e15-dunning.spec.ts`, `dunning.service.spec.ts` (PASS); `npm run check:claim-register` (PASS: `5` claims validated, `0` violations) | External `zoikoshield.com` / `zoikotech.com` pages & `ADR-06`/`ADR-07` **BLOCKED** on Marketing / Finance / Legal. |
+| **V14** | G11 | `PASS (Local/Unit)` | `cd frontend; npm test` → **`41/41` files passed, `395/395` tests passed, `0` errors** (including `a11y-freeze-incident-email.spec.tsx`, `mandatory-ui-states.spec.tsx`, `reconciliation-ui-fixes.spec.ts`, `mockup-workspaces.spec.tsx`) | Browser visual verification on staging deployment pending staging deploy. |
+
+---
+
+## 5. Remaining Risks, Rollback & Deployment Steps
 
 ### Remaining High-Priority Risks
 1. **Unprovisioned GCP Production Infrastructure & KMS/HSM (`E07`, `E10`, `E14`):** Live deployment still targets a single VM; Cloud HSM/KMS keys and WORM buckets are not provisioned.

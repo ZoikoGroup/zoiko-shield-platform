@@ -251,7 +251,7 @@ export default function TenantManagementPage() {
       onTabChange={setTab}
       footer={
         <div className="flex justify-between text-[10px] text-slate-500">
-          <span>Zoiko Shield Inc. · Tenant Management (G02/G08)</span>
+          <span>Zoiko Shield · Tenant Management (G02/G08)</span>
           <span className="text-emerald-400 font-semibold">
             Strict tenant boundary isolation &amp; KMS encryption verified
           </span>

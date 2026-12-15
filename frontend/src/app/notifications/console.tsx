@@ -87,16 +87,7 @@ export default function NotificationsPage() {
       );
     }
 
-    // Merge any emails dispatched from the Production Email Template Studio
-    try {
-      const localDispatched = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-      if (Array.isArray(localDispatched) && localDispatched.length > 0) {
-        const existingIds = new Set(baseItems.map((i) => i.id));
-        const newOnes = localDispatched.filter((i: any) => !existingIds.has(i.id));
-        baseItems = [...newOnes, ...baseItems];
-      }
-    } catch {}
-
+    // R06: Live notification ledger displays authoritative backend delivery records only (no localStorage merge).
     setItems(baseItems);
     // Must run on every path, including an early return added later.
     setIsLoading(false);
@@ -122,10 +113,21 @@ export default function NotificationsPage() {
     // it: a row that reads DELIVERED when shield-core never accepted the
     // request is a fabricated audit record.
     let dispatchError: string | null = null;
+    let providerStatus = "FAILED";
     try {
-      await backend.post(`/api/v1/notifications/templates/${dispatchTemplate}/send-test`, {
-        recipientEmail: dispatchRecipient,
-      });
+      const res = await backend.post<{ status?: string; error?: string }>(
+        `/api/v1/notifications/templates/${dispatchTemplate}/send-test`,
+        {
+          recipientEmail: dispatchRecipient,
+        },
+      );
+      if (res?.status === "PROVIDER_ACCEPTED" || res?.status === "DELIVERED") {
+        providerStatus = res.status;
+      } else {
+        dispatchError =
+          res?.error ||
+          `Relay did not accept message (status: ${res?.status ?? "UNKNOWN"})`;
+      }
     } catch (err) {
       dispatchError = err instanceof BackendError ? err.message : String(err);
     }
@@ -134,18 +136,12 @@ export default function NotificationsPage() {
       id: deliveryId,
       event_id: `evt-email-${dispatchTemplate.toLowerCase()} (Dispatched Email Notification)`,
       channel: `EMAIL (${dispatchRecipient})`,
-      status: dispatchError ? "FAILED" : "DELIVERED",
+      status: dispatchError ? "FAILED" : (providerStatus as NotificationDelivery["status"]),
       attempt_count: 1,
-      delivered_at: dispatchError ? null : new Date().toISOString(),
+      delivered_at: providerStatus === "DELIVERED" ? new Date().toISOString() : null,
       error_code: dispatchError ? "DISPATCH_REQUEST_REJECTED" : null,
       created_at: new Date().toISOString(),
     };
-
-    // Save to localStorage so it persists everywhere
-    try {
-      const existing = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-      localStorage.setItem("zoiko_dispatched_emails", JSON.stringify([newDelivery, ...existing]));
-    } catch {}
 
     setItems((prev) => [newDelivery, ...prev]);
     setIsDispatching(false);

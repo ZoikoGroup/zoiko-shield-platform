@@ -11,6 +11,7 @@ import { AiOutputService } from '../outputs/ai-output.service';
 import { AiKillSwitchService } from '../kill-switch/ai-kill-switch.service';
 import { ShieldCoreClient } from '../internal-client/shield-core.client';
 import { PromptGuardrailService } from '../security/prompt-guardrail.service';
+import { GroundingGateGuard } from '../security/grounding-gate.guard';
 import {
   AiUnavailableException,
   PolicyDeniedException,
@@ -57,6 +58,7 @@ export class AiGatewayService {
     private readonly killSwitch: AiKillSwitchService,
     private readonly shieldCore: ShieldCoreClient,
     @Optional() private readonly promptGuardrail?: PromptGuardrailService,
+    @Optional() private readonly groundingGate?: GroundingGateGuard,
   ) {}
 
   async invoke(
@@ -196,6 +198,27 @@ export class AiGatewayService {
       freshnessState: bundle.freshness_state,
       modelConfidence: invocationResult.confidence,
     });
+
+    // E09: Enforce GroundingGateGuard on gateway outputs when wired
+    if (this.groundingGate) {
+      const groundingCheck = this.groundingGate.evaluateGrounding({
+        riskTier:
+          useCase?.risk_class === 'HIGH' || useCase?.risk_class === 'CRITICAL'
+            ? 'AR-3'
+            : useCase?.risk_class === 'MEDIUM'
+              ? 'AR-2'
+              : 'AR-1',
+        groundingScore: invocationResult.confidence,
+        citedSourceRefs: invocationResult.citedSourceRefs,
+        allowedSourceRefs: sourceRefs,
+        hasSimulationReceipt: Boolean(context.authorizationDecisionId),
+      });
+      if (!groundingCheck.passed) {
+        throw new PolicyDeniedException(
+          `AI output blocked by GroundingGateGuard [${groundingCheck.riskTier}]: ${groundingCheck.blockingReasons.join('; ')}`,
+        );
+      }
+    }
 
     const output = await this.aiOutputService.create({
       tenantId: context.tenantId,

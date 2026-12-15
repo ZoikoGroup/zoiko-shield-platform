@@ -91,7 +91,7 @@ export default function ControlsPage() {
               Continuous Security Controls Matrix
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 max-w-3xl leading-relaxed">
-              Real-time automated control evaluation across certified SOC 2 Type II and ISO 27001:2022 frameworks on shield-ingest (:3002). Sector overlays (DORA, NIS2) deferred to Phase 2 midpoint per ADR-08.
+              Automated control mapping across SOC 2 Type II and ISO/IEC 27001:2022 baselines (control mapping, not independent certification). Deferred sector overlays require explicit release-gate approval.
             </p>
           </div>
 

@@ -16,7 +16,7 @@ export interface ExecutionReceipt {
   tenantId: string;
   actionType: string;
   targetRef: string;
-  status: 'EXECUTED' | 'SIMULATED' | 'FAILED' | 'REVERTED';
+  status: 'EXECUTED' | 'SIMULATED' | 'FAILED' | 'REVERTED' | 'UNKNOWN';
   executedAt: string;
   observedEffect: Record<string, any>;
   rollbackCapability: {

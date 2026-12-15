@@ -10,6 +10,36 @@ import { ConnectorAuthenticationError } from '../core/connector-errors';
  * for MailService's SMTP credentials); swap for a real vault/KMS client
  * without changing any caller.
  */
+const ALLOWED_CREDENTIAL_ENV_PREFIXES = [
+  'CONNECTOR_SECRET_',
+  'SHIELD_CONNECTOR_',
+  'ENTRA_',
+  'CROWDSTRIKE_',
+  'OKTA_',
+  'AWS_CONNECTOR_',
+  'GCP_CONNECTOR_',
+  'AZURE_CONNECTOR_',
+  'GITHUB_CONNECTOR_',
+  'VAULT_',
+];
+
+const FORBIDDEN_PLATFORM_ENV_KEYS = new Set([
+  'DATABASE_URL',
+  'DIRECT_URL',
+  'JWT_SECRET',
+  'JWT_REFRESH_SECRET',
+  'DUAL_CUSTODY_SECRET_KEY',
+  'TWO_MAN_SIGNING_KEY',
+  'METERING_SECRET',
+  'WEBHOOK_HMAC_SECRET',
+  'NOTIFICATION_WEBHOOK_SECRET',
+  'ANCHOR_SIGNING_PRIVATE_KEY_PEM',
+  'ANCHOR_PQC_SEED_HEX',
+  'REDIS_URL',
+  'STRIPE_SECRET_KEY',
+  'SMTP_PASS',
+]);
+
 @Injectable()
 export class CredentialService {
   private readonly logger = new Logger(CredentialService.name);
@@ -17,7 +47,20 @@ export class CredentialService {
   constructor(private readonly prisma: PrismaService) {}
 
   resolveSecret(vaultReferenceId: string): string {
-    const value = process.env[vaultReferenceId];
+    const normalizedRef = (vaultReferenceId || '').trim();
+    if (
+      !normalizedRef ||
+      FORBIDDEN_PLATFORM_ENV_KEYS.has(normalizedRef) ||
+      !ALLOWED_CREDENTIAL_ENV_PREFIXES.some((prefix) =>
+        normalizedRef.startsWith(prefix),
+      )
+    ) {
+      throw new ConnectorAuthenticationError(
+        `Vault reference '${vaultReferenceId}' is rejected by connector secret allowlist policy (E02)`,
+      );
+    }
+
+    const value = process.env[normalizedRef];
     if (!value) {
       throw new ConnectorAuthenticationError(
         `Vault reference '${vaultReferenceId}' is not resolvable — no environment value set`,

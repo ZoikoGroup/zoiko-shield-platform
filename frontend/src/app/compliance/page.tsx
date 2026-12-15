@@ -28,6 +28,7 @@ import {
   LoadingState,
   StaleState,
 } from "@/components/states/mandatory-ui-states";
+import { isFrameworkEnabled } from "@/lib/trust-config";
 
 interface FrameworkScore {
   name: string;
@@ -99,52 +100,57 @@ export default function ContinuousCompliancePage() {
       merkleRoot: "",
       description: "Annex A control mapping baseline (A.5.15, A.8.16). Run a live tenant evaluation; control mapping does not confer third-party certification.",
     },
-    {
-      // Unlike the three static entries above, DORA and NIS2 are backed by a
-      // real evaluation call (handleRunEvaluation). Before that has ever run
-      // for this tenant, doraEvaluation is null, and claiming COMPLIANT with
-      // a specific score and a Merkle evidence root under a EU regulatory
-      // framework name - when no evaluation happened - is a false
-      // regulatory compliance claim, not a harmless placeholder.
-      name: "DORA (EU 2022/2554)",
-      code: "DORA-EU-2022",
-      category: "Financial Sector ICT Resilience",
-      score: doraEvaluation?.overallComplianceScore ?? 0,
-      status: doraEvaluation ? "COMPLIANT" : "PARTIAL",
-      controlsPassed: doraEvaluation?.compliantCount ?? 0,
-      totalControls: doraEvaluation?.totalArticlesEvaluated ?? 0,
-      lastEvaluatedAt: doraEvaluation?.evaluatedAt ?? "",
-      merkleRoot: doraEvaluation?.merkleEvidenceRoot ?? "NOT_YET_EVALUATED",
-      description: doraEvaluation
-        ? "ICT risk management framework, Article 10 continuous anomaly detection, Article 11 response rollback, and 4h incident reporting."
-        : "Not yet evaluated for this tenant. Run an evaluation to generate a scored, evidenced result.",
-    },
-    {
-      name: "NIS2 Directive (EU 2022/2555)",
-      code: "NIS2-EU-2022",
-      category: "Critical Infrastructure & Essential Entities",
-      score: nis2Evaluation?.overallComplianceScore ?? 0,
-      status: nis2Evaluation ? "COMPLIANT" : "PARTIAL",
-      controlsPassed: nis2Evaluation?.compliantCount ?? 0,
-      totalControls: nis2Evaluation?.totalControlsEvaluated ?? 0,
-      lastEvaluatedAt: nis2Evaluation?.evaluatedAt ?? "",
-      merkleRoot: nis2Evaluation?.merkleEvidenceRoot ?? "NOT_YET_EVALUATED",
-      description: nis2Evaluation
-        ? "24h early warning, 72h incident notification, cybersecurity risk management measures, and supply chain assurance."
-        : "Not yet evaluated for this tenant. Run an evaluation to generate a scored, evidenced result.",
-    },
-    {
-      name: "PCI DSS 4.0.1",
-      code: "PCI-DSS-4.0",
-      category: "Payment Account Data Security",
-      score: 92,
-      status: "COMPLIANT",
-      controlsPassed: 8,
-      totalControls: 9,
-      lastEvaluatedAt: new Date().toISOString(),
-      merkleRoot: "b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2",
-      description: "Cryptographic shredding key custody, dual-custody authorization, and continuous event stream verification.",
-    },
+    ...(isFrameworkEnabled("DORA")
+      ? [
+          {
+            name: "DORA (EU 2022/2554)",
+            code: "DORA-EU-2022",
+            category: "Financial Sector ICT Resilience",
+            score: doraEvaluation?.overallComplianceScore ?? 0,
+            status: (doraEvaluation ? "COMPLIANT" : "NOT_EVALUATED") as FrameworkScore["status"],
+            controlsPassed: doraEvaluation?.compliantCount ?? 0,
+            totalControls: doraEvaluation?.totalArticlesEvaluated ?? 0,
+            lastEvaluatedAt: doraEvaluation?.evaluatedAt ?? "",
+            merkleRoot: doraEvaluation?.merkleEvidenceRoot ?? "NOT_YET_EVALUATED",
+            description:
+              "Control mapping, not certification. Not yet evaluated for this tenant unless a live evaluation has been run.",
+          },
+        ]
+      : []),
+    ...(isFrameworkEnabled("NIS2")
+      ? [
+          {
+            name: "NIS2 Directive (EU 2022/2555)",
+            code: "NIS2-EU-2022",
+            category: "Critical Infrastructure & Essential Entities",
+            score: nis2Evaluation?.overallComplianceScore ?? 0,
+            status: (nis2Evaluation ? "COMPLIANT" : "NOT_EVALUATED") as FrameworkScore["status"],
+            controlsPassed: nis2Evaluation?.compliantCount ?? 0,
+            totalControls: nis2Evaluation?.totalControlsEvaluated ?? 0,
+            lastEvaluatedAt: nis2Evaluation?.evaluatedAt ?? "",
+            merkleRoot: nis2Evaluation?.merkleEvidenceRoot ?? "NOT_YET_EVALUATED",
+            description:
+              "Control mapping, not certification. Not yet evaluated for this tenant unless a live evaluation has been run.",
+          },
+        ]
+      : []),
+    ...(isFrameworkEnabled("PCI_DSS")
+      ? [
+          {
+            name: "PCI DSS 4.0.1",
+            code: "PCI-DSS-4.0",
+            category: "Payment Account Data Security",
+            score: 0,
+            status: "NOT_EVALUATED" as FrameworkScore["status"],
+            controlsPassed: 0,
+            totalControls: 0,
+            lastEvaluatedAt: "",
+            merkleRoot: "NOT_YET_EVALUATED",
+            description:
+              "Control mapping, not certification. Requires live tenant evaluation and independent QSA assessment.",
+          },
+        ]
+      : []),
   ];
 
   const loadData = useCallback(async () => {
@@ -259,7 +265,7 @@ export default function ContinuousCompliancePage() {
               Continuous Compliance &amp; Sector Assurance
             </h1>
             <p className="text-slate-400 text-xs sm:text-sm max-w-3xl leading-relaxed">
-              Real-time automated control evaluation across SOC 2 Type II, ISO/IEC 27001:2022, DORA Article 10/11 ICT risk governance, NIS2 Directive, and PCI DSS 4.0.1.
+              Automated control mapping across enabled baseline frameworks (SOC 2 Type II and ISO/IEC 27001:2022 by default; control mapping does not confer independent certification). Deferred sector packs require explicit release-gate enablement.
             </p>
           </div>
 
@@ -390,28 +396,32 @@ export default function ContinuousCompliancePage() {
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>Framework Scorecards</span>
         </button>
-        <button
-          onClick={() => setActiveTab("dora")}
-          className={`px-4 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 ${
-            activeTab === "dora"
-              ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(0,240,255,0.15)]"
-              : "text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 border border-transparent"
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>DORA Overlay (EU 2022/2554)</span>
-        </button>
-        <button
-          onClick={() => setActiveTab("nis2")}
-          className={`px-4 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 ${
-            activeTab === "nis2"
-              ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(0,240,255,0.15)]"
-              : "text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 border border-transparent"
-          }`}
-        >
-          <Lock className="w-3.5 h-3.5" />
-          <span>NIS2 Directive (EU 2022/2555)</span>
-        </button>
+        {isFrameworkEnabled("DORA") && (
+          <button
+            onClick={() => setActiveTab("dora")}
+            className={`px-4 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 ${
+              activeTab === "dora"
+                ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(0,240,255,0.15)]"
+                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 border border-transparent"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>DORA Overlay (EU 2022/2554)</span>
+          </button>
+        )}
+        {isFrameworkEnabled("NIS2") && (
+          <button
+            onClick={() => setActiveTab("nis2")}
+            className={`px-4 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 ${
+              activeTab === "nis2"
+                ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(0,240,255,0.15)]"
+                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 border border-transparent"
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>NIS2 Directive (EU 2022/2555)</span>
+          </button>
+        )}
         <button
           onClick={() => setActiveTab("drift")}
           className={`px-4 py-2.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 ${

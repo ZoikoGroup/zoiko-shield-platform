@@ -149,7 +149,9 @@ export class ZoikoShieldApiError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
-    readonly endpoint: string
+    readonly endpoint: string,
+    readonly code?: string,
+    readonly correlationId?: string
   ) {
     super(message);
     this.name = "ZoikoShieldApiError";

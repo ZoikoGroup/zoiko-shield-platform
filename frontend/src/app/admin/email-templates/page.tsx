@@ -1091,20 +1091,20 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
             {testSentMessage && (
               <div
                 className={`mt-3 p-2.5 rounded text-xs flex flex-wrap items-center justify-between gap-2 font-mono ${
-                  testSentMessage.startsWith("Dispatched")
+                  testSentMessage.startsWith("Accepted") || testSentMessage.startsWith("Dispatched")
                     ? "bg-emerald-950/40 border border-emerald-500/30 text-emerald-300"
                     : "bg-red-950/40 border border-red-500/30 text-red-300"
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  {testSentMessage.startsWith("Dispatched") ? (
+                  {testSentMessage.startsWith("Accepted") || testSentMessage.startsWith("Dispatched") ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   ) : (
                     <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
                   )}
                   <span>{testSentMessage}</span>
                 </div>
-                {testSentMessage.startsWith("Dispatched") && (
+                {(testSentMessage.startsWith("Accepted") || testSentMessage.startsWith("Dispatched")) && (
                   <a
                     href="/notifications"
                     className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 underline font-semibold text-xs ml-auto"

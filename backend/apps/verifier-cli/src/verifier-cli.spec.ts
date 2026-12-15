@@ -50,14 +50,20 @@ describe('Verifier CLI (Offline Independent Auditor Tool)', () => {
       humanApproval: { approver: 'auditor@test.com' },
     };
 
+    const manifestSerialized = JSON.stringify(manifest, null, 2);
+    const packageEnvelopeHash = crypto
+      .createHash('sha256')
+      .update(manifestSerialized)
+      .digest('hex');
+
     fs.writeFileSync(
       path.join(testPackageDir, 'manifest.json'),
-      JSON.stringify(manifest, null, 2),
+      manifestSerialized,
       'utf8',
     );
     fs.writeFileSync(
       path.join(testPackageDir, 'envelope.json'),
-      JSON.stringify({ packageId, packageEnvelopeHash: 'a'.repeat(64) }),
+      JSON.stringify({ packageId, packageEnvelopeHash }),
       'utf8',
     );
     fs.writeFileSync(

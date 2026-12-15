@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { createHmac } from 'crypto';
+import { createHmac, randomBytes } from 'crypto';
 
 export type QuotaEnforcementStatus =
   'NORMAL' | 'SOFT_CAP_WARNING' | 'HARD_CAP_THROTTLED';
@@ -30,11 +30,24 @@ export interface QuotaEvaluationResult {
 @Injectable()
 export class EntitlementEnforcementService {
   private readonly logger = new Logger(EntitlementEnforcementService.name);
-  private readonly signingSecret =
-    process.env.METERING_SECRET || 'zs-metering-hmac-secret-default-key-32b';
+  private readonly signingSecret: string;
 
   // In-memory tenant usage ledger [derived]
   private readonly tenantUsageLedger = new Map<string, number>();
+
+  constructor() {
+    const envSecret = process.env.METERING_SECRET?.trim();
+    if (!envSecret) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error(
+          'FATAL: METERING_SECRET environment variable is required in production (R13/E15). Refusing to start with a default secret.',
+        );
+      }
+      this.signingSecret = randomBytes(32).toString('hex');
+    } else {
+      this.signingSecret = envSecret;
+    }
+  }
 
   /**
    * Records incremental ingestion volume for a tenant (in GB).
