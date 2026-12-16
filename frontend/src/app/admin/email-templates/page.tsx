@@ -577,7 +577,6 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
   const loadPreview = useCallback(
     async (templateId: string, customVars: typeof vars) => {
       setRendering(true);
-      setTestSentMessage(null);
       try {
         const res = await backend.post<RenderedEmailOutput>(
           `/api/v1/notifications/templates/${templateId}/preview`,
@@ -585,6 +584,7 @@ Zoiko Shield Cryptographic Attestation • Dispatched via ${tpl.senderClass}`;
         );
         if (res && res.htmlBody) {
           setPreviewOutput(res);
+          setRendering(false);
           return;
         }
       } catch {

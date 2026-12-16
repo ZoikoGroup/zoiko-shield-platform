@@ -11,6 +11,24 @@ const PUBLIC_EXACT_PATHS = new Set([
   '/assistant',
 ]);
 
+function hasValidUnexpiredJwt(rawToken: string | undefined): boolean {
+  if (!rawToken) return false;
+  const parts = rawToken.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payloadJson = atob(padded);
+    const payload = JSON.parse(payloadJson) as { exp?: number; sub?: string };
+    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+      return false;
+    }
+    return Boolean(payload.sub || payload.exp);
+  } catch {
+    return false;
+  }
+}
+
 export function middleware(request: NextRequest) {
   const url = request.nextUrl.clone();
   let rawPath = url.pathname;
@@ -44,12 +62,19 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // 2. Authentication Enforcement for ZoikoShield Platform
-  // Auth is signaled by the presence of zoiko_auth or access token cookies
-  const isAuth =
-    request.cookies.has('zoiko_auth') ||
-    request.cookies.has('zoiko_shield_access_token') ||
-    request.cookies.has('shield_access_token');
+  // 2. Authentication Enforcement for ZoikoShield Platform (W12)
+  // Validate JWT structure & expiry whenever a token cookie is present, and in
+  // production never allow a bare zoiko_auth boolean cookie alone to bypass auth.
+  const accessTokenCookie =
+    request.cookies.get('shield_access_token')?.value ||
+    request.cookies.get('zoiko_shield_access_token')?.value ||
+    request.cookies.get('access_token')?.value;
+  const hasTokenCookie = Boolean(accessTokenCookie);
+  const jwtValid = hasValidUnexpiredJwt(accessTokenCookie);
+  const isProd = process.env.NODE_ENV === 'production';
+  const isAuth = hasTokenCookie
+    ? jwtValid
+    : !isProd && request.cookies.has('zoiko_auth');
 
   const isPublicRoute =
     PUBLIC_EXACT_PATHS.has(url.pathname) ||

@@ -19,7 +19,14 @@ function buildValidFixture(dir: string, tamper: (fixture: { manifestFile: any; e
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
 
-  const ledgerHeadHash = 'a'.repeat(64);
+  const evidenceMetadata = { evidenceType: 'ACCESS_LOG', contentHash: 'b'.repeat(64) };
+  const { contentHash: ledgerHeadHash } = hashCanonicalJson({
+    tenantId: 't1',
+    sequence: 1,
+    evidenceId: 'e1',
+    previousEntryHash: null,
+    evidenceMetadata,
+  });
   const manifestCoreOnly = {
     tenantId: 't1',
     scope: {},
@@ -28,7 +35,16 @@ function buildValidFixture(dir: string, tamper: (fixture: { manifestFile: any; e
     frameworkVersions: [],
     mappingVersions: [],
     evidenceIndex: [{ evidenceId: 'e1', contentHash: 'b'.repeat(64), integrityState: 'VERIFIED' }],
-    ledgerEntries: [{ sequence: 1, evidenceId: 'e1', previousEntryHash: null, entryHash: ledgerHeadHash }],
+    ledgerEntries: [
+      {
+        tenantId: 't1',
+        sequence: 1,
+        evidenceId: 'e1',
+        previousEntryHash: null,
+        evidenceMetadata,
+        entryHash: ledgerHeadHash,
+      },
+    ],
     evaluationIndex: [],
     assessmentIndex: [],
     riskIndex: [],
@@ -159,5 +175,37 @@ describe('verifyPackageDirectory', () => {
     const result = verifyPackageDirectory(dir);
     // manifestValid will be false here since content changed post-hash — but knownGapsPresent must still surface honestly.
     expect(result.knownGapsPresent).toBe(true);
+  });
+
+  it('rejects a revoked signing key even when cryptographic signature bytes match', () => {
+    buildValidFixture(dir, (f) => {
+      f.manifestFile.proofEnvelope.signingKey.status = 'REVOKED';
+      const { contentHash } = hashCanonicalJson(f.manifestFile);
+      f.envelopeFile.packageEnvelopeHash = contentHash;
+    });
+    const result = verifyPackageDirectory(dir);
+    expect(result.signatureValid).toBe(false);
+    expect(result.overallResult).toBe('FAILED');
+  });
+
+  it('fails overallResult when witness receipts are tampered or inconsistent', () => {
+    buildValidFixture(dir, (f) => {
+      f.manifestFile.proofEnvelope.witnessReceipts[0].receiptHash = 'f'.repeat(64);
+      const { contentHash } = hashCanonicalJson(f.manifestFile);
+      f.envelopeFile.packageEnvelopeHash = contentHash;
+    });
+    const result = verifyPackageDirectory(dir);
+    expect(result.witnessesValid).toBe(false);
+    expect(result.overallResult).toBe('FAILED');
+  });
+
+  it('fails artifactBytesVerification when evidence/ folder exists but declared evidence files are missing', () => {
+    buildValidFixture(dir);
+    const { mkdirSync } = require('fs');
+    mkdirSync(join(dir, 'evidence'), { recursive: true });
+    writeFileSync(join(dir, 'evidence', 'unrelated.json'), '{}');
+    const result = verifyPackageDirectory(dir);
+    expect(result.artifactBytesVerification).toBe('FAILED');
+    expect(result.overallResult).toBe('FAILED');
   });
 });

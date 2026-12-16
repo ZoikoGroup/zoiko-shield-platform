@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { isProductionRuntime } from '../provider-registry/synthetic-output-guard';
 
 export interface AiGatewayRequest {
   requestId: string;
@@ -89,12 +90,15 @@ export class ModelArmorSafetyGatewayService {
       }
     }
 
-    // 3. Fail-Closed Fallback on Injection Attack OR Provider Outage
-    if (triggeredFilters.length > 0 || !isModelProviderAvailable) {
+    // 3. Fail-Closed Fallback on Injection Attack, Provider Outage, or Unconfigured Production Stub (E09)
+    const providerLive = isModelProviderAvailable && !isProductionRuntime();
+    if (triggeredFilters.length > 0 || !providerLive) {
       const reason =
         triggeredFilters.length > 0
           ? 'MALICIOUS_PROMPT_INJECTION'
-          : 'VERTEX_AI_PROVIDER_OUTAGE';
+          : isProductionRuntime()
+            ? 'VERTEX_AI_UNCONFIGURED_IN_PRODUCTION'
+            : 'VERTEX_AI_PROVIDER_OUTAGE';
       this.logger.warn(
         `⚠️ [AI GATEWAY DEGRADED TO DETERMINISTIC FALLBACK] Reason: ${reason} for Request '${requestId}'`,
       );

@@ -49,14 +49,20 @@ export class NotificationController {
     // Bounded: the header polls this every 30s, and delivery history only grows.
     const take = boundedTake(limit);
     // A database failure is an error, not an empty inbox.
+    // BUG-01 & R11: Match deliveries addressed to user's principal UUID OR verified
+    // email (domain-event notifications resolve recipient email). Never expose
+    // cross-user literal catch-all IDs ('tenant-admin', 'soc-lead') unconditionally.
+    const recipientMatches: Array<{ recipient_principal_id: string }> = [];
+    if (user?.id) {
+      recipientMatches.push({ recipient_principal_id: user.id });
+    }
+    if (user?.email) {
+      recipientMatches.push({ recipient_principal_id: user.email });
+    }
     return this.prisma.notificationDelivery.findMany({
       where: {
         tenant_id: tid,
-        OR: [
-          ...(user?.id ? [{ recipient_principal_id: user.id }] : []),
-          { recipient_principal_id: 'tenant-admin' },
-          { recipient_principal_id: 'soc-lead' },
-        ],
+        ...(recipientMatches.length > 0 ? { OR: recipientMatches } : {}),
       },
       include: { acknowledgements: true },
       orderBy: { created_at: 'desc' },
@@ -75,10 +81,14 @@ export class NotificationController {
 
   @Get('notifications/templates')
   async listTemplates(@Query('domain') domain?: string) {
+    const templates = this.templateEngine.listTemplates(domain);
+    const allTemplates = domain
+      ? this.templateEngine.listTemplates()
+      : templates;
     return {
       domains: EMAIL_TEMPLATE_DOMAINS,
-      totalCount: 226,
-      templates: this.templateEngine.listTemplates(domain),
+      totalCount: allTemplates.length,
+      templates,
     };
   }
 
@@ -186,8 +196,8 @@ export class NotificationController {
         data: {
           id: crypto.randomUUID(),
           tenant_id: validTenantId,
-          recipient_principal_id: user?.id || 'soc-lead',
-          event_id: `evt-${Date.now()}`,
+          recipient_principal_id: user?.id || recipientEmail,
+          event_id: `template-test:${rendered.templateId}:${Date.now()}`,
           policy_id: policyId,
           policy_version: policyVersion,
           template_version: 2,
@@ -293,9 +303,11 @@ export class NotificationController {
       nextErrorCode = null;
     }
 
+    // R08: SMTP relay acceptance is PROVIDER_ACCEPTED (not DELIVERED);
+    // DELIVERED is only set upon verified provider delivery webhook receipt.
     const nextStatus = (delivery.channel || '').toUpperCase().includes('EMAIL')
       ? delivered
-        ? 'DELIVERED'
+        ? 'PROVIDER_ACCEPTED'
         : 'FAILED'
       : 'PROCESSING';
 
@@ -305,7 +317,7 @@ export class NotificationController {
         status: nextStatus,
         attempt_count: nextAttempt,
         last_attempt_at: now,
-        delivered_at: nextStatus === 'DELIVERED' ? now : delivery.delivered_at,
+        delivered_at: delivery.delivered_at,
         error_code: nextErrorCode,
       },
       include: { acknowledgements: true },

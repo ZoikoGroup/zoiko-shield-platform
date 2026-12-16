@@ -121,12 +121,12 @@ export default function TrustCenterPage() {
       {
         key: "health",
         label: "Service health",
-        path: "/api/v1/reporting/service-health",
+        path: "/api/v1/commercial/capabilities/public-service-health",
       },
       {
         key: "trust",
         label: "Trust center overview",
-        path: "/api/v1/commercial/trust-center/overview",
+        path: "/api/v1/commercial/capabilities/public-trust-overview",
       },
       {
         key: "services",

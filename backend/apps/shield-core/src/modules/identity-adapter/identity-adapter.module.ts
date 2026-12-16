@@ -30,6 +30,7 @@ import { OwnerFederatedActivationService } from './owner-federated-activation.se
 import { EvidenceModule } from '../evidence/evidence.module';
 import { EnvironmentModule } from '../environment/environment.module';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { NotificationModule } from '../notification/notification.module';
 
 import { ScimService } from './scim/scim.service';
 import { ScimController } from './scim/scim.controller';
@@ -37,6 +38,7 @@ import { ScimController } from './scim/scim.controller';
 @Module({
   imports: [
     PrismaModule,
+    NotificationModule,
     AuthorizationModule,
     EvidenceModule,
     EnvironmentModule,

@@ -31191,6 +31191,94 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
       operationId: postOwnerInvitationStart
+  /api/v1/auth/owner-invitations/inspect:
+    post:
+      tags:
+        - Auth
+        - Onboarding
+      summary: Inspect a pending tenant-owner invitation via request body or header
+      description: >-
+        Preferred non-URL-path route for inspecting a single-use tenant-owner invitation token without exposing the raw
+        token in HTTP access logs, proxies, or browser referrers.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  maxLength: 512
+      responses:
+        '200':
+          description: Invitation is pending and can begin ZoikoID authentication.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerInvitationInspectResponse'
+        '400':
+          description: Invitation token is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Invitation is invalid, already used, or incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Invitation has expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: postOwnerInvitationInspect
+  /api/v1/auth/owner-invitations/start:
+    post:
+      tags:
+        - Auth
+        - Onboarding
+      summary: Accept disclosure and start ZoikoID owner authentication via request body or header
+      description: >-
+        Preferred non-URL-path route accepting the single-use invitation token via request body or x-invitation-token
+        header so raw bearer tokens are never logged in URL paths.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerInvitationStartRequest'
+      responses:
+        '201':
+          description: Single-use ZoikoID OIDC transaction created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SsoStartResponse'
+        '400':
+          description: Invitation token or required fields are missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Invitation or selected ZoikoID provider is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Tenant or policy is no longer awaiting this activation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: postOwnerInvitationStartBody
   /api/v1/auth/sso/start:
     post:
       tags:
@@ -40055,6 +40143,112 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
       operationId: postInvitationsTokenAccept
+  /api/v1/invitations/accept:
+    post:
+      tags:
+        - RBAC
+      summary: Accept a tenant invitation via request body or header
+      description: >-
+        Preferred non-URL-path route for accepting a pending tenant invitation using its single-use token in the
+        request body or x-invitation-token header so raw tokens are never logged in URL paths.
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  maxLength: 512
+      responses:
+        '200':
+          description: Membership granted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '400':
+          description: Invitation token is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication is missing or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Invitation email mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Invitation not found, expired, or already used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: postInvitationsAcceptBody
+  /api/v1/auth/invitations/accept:
+    post:
+      tags:
+        - RBAC
+      summary: Accept a tenant invitation via request body or header (auth alias)
+      description: >-
+        Equivalent alias route of /api/v1/invitations/accept accepting the single-use token via request body or
+        x-invitation-token header.
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  maxLength: 512
+      responses:
+        '200':
+          description: Membership granted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '400':
+          description: Invitation token is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication is missing or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Invitation email mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Invitation not found, expired, or already used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      operationId: postAuthInvitationsAcceptBody
   /onboarding:
     post:
       tags:
@@ -59107,6 +59301,40 @@ paths:
           description: Public service details
         '404':
           description: Service not found
+  /api/v1/commercial/capabilities/public-trust-overview:
+    get:
+      tags:
+        - CommercialCapabilities
+      summary: Retrieve public read-only Trust Center platform posture summary
+      description: >-
+        Returns non-tenant-scoped public Trust Center posture and legal entity disclosure so unauthenticated visitors
+        can view /trust without exposing tenant data.
+      security: []
+      responses:
+        '200':
+          description: Public Trust Center platform summary
+          content:
+            application/json:
+              schema:
+                type: object
+      operationId: getPublicTrustOverview
+  /api/v1/commercial/capabilities/public-service-health:
+    get:
+      tags:
+        - CommercialCapabilities
+      summary: Retrieve public read-only platform service health summary
+      description: >-
+        Returns public platform component health summary, failing closed to UNKNOWN whenever live telemetry is
+        unavailable.
+      security: []
+      responses:
+        '200':
+          description: Public platform service health summary
+          content:
+            application/json:
+              schema:
+                type: object
+      operationId: getPublicServiceHealth
   /api/v1/commercial/capabilities/domains:
     get:
       tags:

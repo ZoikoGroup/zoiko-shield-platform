@@ -96,21 +96,27 @@ describe('LiveTelemetryStreamModule Suite', () => {
 
   describe('LiveTelemetryStreamController', () => {
     it('should broadcast an event via POST /api/v1/streaming/broadcast', () => {
-      const res = controller.broadcastEvent({
-        eventType: 'JIT_ELEVATION_STATE_CHANGE',
-        tenantId: 'tenant-finance',
-        payload: { requestId: 'jit-123', status: 'APPROVED' },
-      });
+      const res = controller.broadcastEvent(
+        { user: { tenantId: 'tenant-finance', role: 'SECURITY_ANALYST' } },
+        {
+          eventType: 'JIT_ELEVATION_STATE_CHANGE',
+          tenantId: 'tenant-finance',
+          payload: { requestId: 'jit-123', status: 'APPROVED' },
+        },
+      );
 
       expect(res.status).toBe('BROADCAST_SUCCESS');
       expect(res.eventId).toBeDefined();
     });
 
     it('should simulate an alert via POST /api/v1/streaming/simulate', () => {
-      const res = controller.simulateLiveEvent({
-        eventType: 'ALERT',
-        tenantId: 'tenant-bank',
-      });
+      const res = controller.simulateLiveEvent(
+        { user: { tenantId: 'tenant-bank', role: 'SECURITY_ANALYST' } },
+        {
+          eventType: 'ALERT',
+          tenantId: 'tenant-bank',
+        },
+      );
 
       expect(res.status).toBe('SIMULATED');
       expect(res.event.eventType).toBe('ALERT_DISPATCHED');

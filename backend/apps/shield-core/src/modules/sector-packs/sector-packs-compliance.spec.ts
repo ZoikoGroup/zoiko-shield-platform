@@ -13,27 +13,25 @@ describe('Sector Packs Regulatory Compliance Services', () => {
     pciService = new PciDssComplianceService();
   });
 
-  it('should evaluate DORA EU 2022/2554 compliance posture', async () => {
+  it('should return honest NOT_EVALUATED posture for DORA EU 2022/2554 without fabricated COMPLIANT scores (E12)', async () => {
     const result = await doraService.evaluateTenant('tenant-fin-eu');
     expect(result.regulation).toBe('DORA_EU_2022_2554');
-    expect(result.status).toBe('COMPLIANT');
-    expect(result.overallScore).toBeGreaterThan(90);
-    expect(result.pillars.ictRiskManagement.controlsPassing).toBe(24);
+    expect(result.status).toBe('NOT_EVALUATED');
+    expect(result.overallScore).toBeNull();
+    expect(result.pillars.ictRiskManagement.controlsPassing).toBe(0);
   });
 
-  it('should evaluate NIS2 EU 2022/2555 directive compliance posture', async () => {
+  it('should return honest NOT_EVALUATED posture for NIS2 EU 2022/2555 without fabricated booleans (E12)', async () => {
     const result = await nis2Service.evaluateTenant('tenant-infra-eu');
     expect(result.directive).toBe('NIS2_EU_2022_2555');
-    expect(result.entityClassification).toBe('ESSENTIAL');
-    expect(result.domains.incidentNotification24h.earlyWarningReady).toBe(true);
+    expect(result.entityClassification).toBe('UNCLASSIFIED');
+    expect(result.domains.incidentNotification24h.earlyWarningReady).toBeNull();
   });
 
-  it('should evaluate PCI DSS v4.0.1 requirements', async () => {
+  it('should return honest NOT_EVALUATED posture for PCI DSS v4.0.1 without fabricated 98.0 score (E12)', async () => {
     const result = await pciService.evaluateTenant('tenant-payments-corp');
     expect(result.standard).toBe('PCI_DSS_V4_0_1');
-    expect(result.overallScore).toBe(98.0);
-    expect(result.requirements.protectCardholderData.encryptionEnforced).toBe(
-      true,
-    );
+    expect(result.overallScore).toBeNull();
+    expect(result.requirements.protectCardholderData.encryptionEnforced).toBeNull();
   });
 });

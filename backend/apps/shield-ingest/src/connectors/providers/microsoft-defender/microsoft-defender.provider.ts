@@ -11,6 +11,7 @@ import { ConnectorContext } from '../../core/connector-context';
 import { ConnectorRegistry } from '../../core/connector-registry';
 import { MicrosoftDefenderNormalizerService } from './microsoft-defender.normalizer';
 import { MicrosoftDefenderAlertPayload } from './microsoft-defender.types';
+import { assertSafeConnectorEgressUrl } from '../../security/ssrf-guard';
 
 @Injectable()
 export class MicrosoftDefenderProvider
@@ -45,14 +46,29 @@ export class MicrosoftDefenderProvider
       };
     }
 
+    const resolvedBaseUrl =
+      input.baseUrl || 'https://api.securitycenter.microsoft.com';
+    assertSafeConnectorEgressUrl(resolvedBaseUrl);
+
     return {
       status: 'CONNECTED',
       connectedAt: new Date().toISOString(),
-      baseUrl: input.baseUrl || 'https://api.securitycenter.microsoft.com',
+      baseUrl: resolvedBaseUrl,
     };
   }
 
   async testConnection(context: ConnectorContext): Promise<HealthResult> {
+    // E02: Never report fabricated HEALTHY/latencyMs outside test fixtures when
+    // no live OAuth connectivity probe has been executed.
+    if (process.env.NODE_ENV !== 'test') {
+      return {
+        status: 'UNVERIFIED',
+        lastCheckedAt: new Date().toISOString(),
+        latencyMs: 0,
+        reason:
+          'Live Microsoft Defender OAuth probe not configured (E02 fail-closed).',
+      };
+    }
     return {
       status: 'HEALTHY',
       lastCheckedAt: new Date().toISOString(),
@@ -85,6 +101,17 @@ export class MicrosoftDefenderProvider
   }
 
   async getPermissions(context: ConnectorContext): Promise<PermissionResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      return {
+        granted: [],
+        missing: [
+          'Alert.Read.All',
+          'Machine.Read.All',
+          'SecurityIncident.Read.All',
+        ],
+        verified: false,
+      };
+    }
     return {
       granted: [
         'Alert.Read.All',

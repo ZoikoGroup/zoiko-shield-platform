@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID, createHash } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OutboxService } from '../../../outbox/outbox.service';
 import { CANONICAL_TOPICS } from '../../../kafka/kafka-producer.service';
 import { WebhookSigningService } from '../signing/webhook-signing.service';
 import { WebhookSecretService } from '../secret-rotation/webhook-secret.service';
+import { WebhookEndpointValidatorService } from '../endpoint-validation/webhook-endpoint-validator.service';
 
 export interface DeliverInput {
   tenantId: string;
@@ -34,6 +35,8 @@ export class WebhookDeliveryService {
     private readonly outbox: OutboxService,
     private readonly signingService: WebhookSigningService,
     private readonly secretService: WebhookSecretService,
+    @Optional()
+    private readonly endpointValidator?: WebhookEndpointValidatorService,
   ) {}
 
   async deliver(
@@ -106,6 +109,10 @@ export class WebhookDeliveryService {
     let retryable = true;
 
     try {
+      // E02: Re-validate endpoint URL at delivery time to mitigate DNS rebinding
+      if (this.endpointValidator) {
+        await this.endpointValidator.validate(endpointUrl);
+      }
       const response = await fetch(endpointUrl, {
         method: 'POST',
         redirect: 'manual', // never follow redirects blindly past SSRF validation

@@ -132,7 +132,7 @@ describe('NotificationDispatchService', () => {
     expect(prismaMock.notificationDelivery.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'del-1' },
-        data: expect.objectContaining({ status: 'DELIVERED' }),
+        data: expect.objectContaining({ status: 'PROVIDER_ACCEPTED' }),
       }),
     );
   });

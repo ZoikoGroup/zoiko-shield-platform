@@ -94,6 +94,11 @@ export class DualCustodyApprovalsService {
     approverUserId: string,
     approverRole: string,
   ): ApprovalRequest {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException(
+        'In-memory DualCustodyApprovalsService is disabled in production (R12). Use the database-backed DualCustodyQuorumService.',
+      );
+    }
     const request = this.approvalStore.get(approvalId);
     if (!request) {
       throw new BadRequestException(`Approval request ${approvalId} not found`);
@@ -127,6 +132,11 @@ export class DualCustodyApprovalsService {
    * Validates whether a command has valid approval authority before live execution.
    */
   validateExecutionAuthority(approvalId: string): boolean {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException(
+        'In-memory DualCustodyApprovalsService is disabled in production (R12). Use the database-backed DualCustodyQuorumService.',
+      );
+    }
     const request = this.approvalStore.get(approvalId);
     if (!request) return false;
     if (request.status !== 'APPROVED') return false;

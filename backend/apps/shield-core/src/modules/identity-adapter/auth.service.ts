@@ -239,10 +239,18 @@ export class AuthService {
     }
 
     if (!emailDispatched) {
+      // R09: Never emit a hardcoded static OTP ('123456'). Generate a fresh
+      // challenge if possible; otherwise log failure cleanly without fake OTPs.
       try {
+        const { code } = await this.challengeService.generate(
+          principalId,
+          'EMAIL_VERIFICATION',
+          adminEmail,
+          metadata,
+        );
         await this.mailService.sendOtp(
           adminEmail,
-          '123456',
+          code,
           'EMAIL_VERIFICATION',
         );
         await this.mailService.sendTenantProvisionedConfirmation({
@@ -252,7 +260,7 @@ export class AuthService {
         });
       } catch (fallbackEmailErr: any) {
         this.logger.warn(
-          `Fallback registration email dispatch: ${fallbackEmailErr.message}`,
+          `Fallback registration email dispatch skipped (no hardcoded OTP emitted): ${fallbackEmailErr.message}`,
         );
       }
     }

@@ -195,11 +195,22 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
           }
           message={`${errorReason}${errorCorrelationId ? ` (Correlation ID: ${errorCorrelationId})` : ""}`}
           cedarPolicyDenialReason={
-            errorState === "FORBIDDEN" && /CEDAR_POLICY_DENY/i.test(errorReason)
-              ? errorReason
-              : `${errorState}${errorCorrelationId ? ` · ${errorCorrelationId}` : ""}`
+            errorState === "FORBIDDEN"
+              ? /CEDAR_POLICY_DENY/i.test(errorReason)
+                ? errorReason
+                : `FORBIDDEN${errorCorrelationId ? ` · ${errorCorrelationId}` : ""}`
+              : errorState === "STEP_UP_REQUIRED"
+                ? `STEP_UP_REQUIRED${errorCorrelationId ? ` · ${errorCorrelationId}` : ""}`
+                : undefined
           }
           stepupChallengeRequired={errorState === "STEP_UP_REQUIRED"}
+          onStepUpAuth={
+            errorState === "STEP_UP_REQUIRED"
+              ? () => {
+                  window.location.href = "/login?stepup=true";
+                }
+              : undefined
+          }
           retryAction={() => setErrorState(null)}
         />
       )}
@@ -311,11 +322,9 @@ export default function OnboardingPage(props: OnboardingConsoleProps = {}) {
                 >
                   <option value="us-east-1">us-east-1 (N. Virginia)</option>
                   <option value="us-west-2">us-west-2 (Oregon)</option>
-                  <option value="eu-west-2">eu-west-2 (London)</option>
                   <option value="eu-west-1">eu-west-1 (Ireland)</option>
                   <option value="eu-central-1">eu-central-1 (Frankfurt)</option>
                   <option value="ap-south-1">ap-south-1 (Mumbai)</option>
-                  <option value="ap-southeast-1">ap-southeast-1 (Singapore)</option>
                 </select>
               </div>
 

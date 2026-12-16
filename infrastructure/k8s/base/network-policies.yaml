@@ -31,7 +31,7 @@ spec:
               kubernetes.io/metadata.name: ingress-nginx
       ports:
         - protocol: TCP
-          port: 3001
+          port: 3002
     # Prometheus Metrics Scrape
     - from:
         - namespaceSelector:
@@ -67,7 +67,7 @@ spec:
               app.kubernetes.io/name: shield-action
       ports:
         - protocol: TCP
-          port: 3000
+          port: 3001
     # Prometheus Metrics Scrape
     - from:
         - namespaceSelector:
@@ -96,7 +96,7 @@ spec:
               app.kubernetes.io/name: shield-core
       ports:
         - protocol: TCP
-          port: 3002
+          port: 3003
     - from:
         - namespaceSelector:
             matchLabels:
@@ -124,7 +124,7 @@ spec:
               app.kubernetes.io/name: shield-core
       ports:
         - protocol: TCP
-          port: 3003
+          port: 3004
     - from:
         - namespaceSelector:
             matchLabels:
@@ -153,7 +153,7 @@ spec:
               app.kubernetes.io/name: shield-core
       ports:
         - protocol: TCP
-          port: 3004
+          port: 3005
     - from:
         - namespaceSelector:
             matchLabels:

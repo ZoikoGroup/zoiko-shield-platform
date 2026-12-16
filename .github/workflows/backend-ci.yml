@@ -59,6 +59,7 @@ jobs:
       # but were never actually wired into CI.
       - run: npm run check:ungrounded-terms
       - run: npm run check:capability-claims
+      - run: npm run check:claim-register
       - run: npm run access:check
       - run: npm test -- --runInBand
       - name: Execute Cross-Satellite Golden Spine E2E Suite

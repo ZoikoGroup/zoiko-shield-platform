@@ -27,6 +27,19 @@ import { Request, Response } from 'express';
  *
  * Intentionally avoids logging request bodies to prevent accidental PII/secret leakage.
  */
+function redactSensitivePath(rawPath: string): string {
+  return rawPath
+    .replace(
+      /(\/owner-invitations\/)(?!inspect(?:\/|$)|start(?:\/|$))[^/?#]+/gi,
+      '$1[REDACTED]',
+    )
+    .replace(
+      /(\/invitations\/)(?!accept(?:\/|$))[^/?#]+/gi,
+      '$1[REDACTED]',
+    )
+    .replace(/([?&](?:token|code|secret|otp)=)[^&#]+/gi, '$1[REDACTED]');
+}
+
 @Injectable()
 export class HttpLoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');
@@ -43,7 +56,8 @@ export class HttpLoggingInterceptor implements NestInterceptor {
     const traceId = (req as any).traceId ?? req.headers['x-trace-id'] ?? '-';
     const requestId = (req as any).requestId ?? '-';
     const tenantId = (req.headers['x-tenant-id'] as string | undefined) ?? '-';
-    const { method, path } = req;
+    const method = req.method;
+    const path = redactSensitivePath(req.path || '');
 
     return next.handle().pipe(
       tap({

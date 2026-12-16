@@ -226,6 +226,7 @@ export const UnauthorizedState: React.FC<
   cedarPolicyDenialReason,
   stepupChallengeRequired = false,
   onStepUpAuth,
+  retryAction,
 }) => (
   <div
     role="alert"
@@ -244,14 +245,25 @@ export const UnauthorizedState: React.FC<
         </div>
       )}
     </div>
-    {stepupChallengeRequired && onStepUpAuth && (
-      <button
-        onClick={() => onStepUpAuth()}
-        className="px-4 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-950/50 transition-all flex items-center gap-2"
-      >
-        <Lock className="w-3.5 h-3.5" /> Authenticate with Hardware Security Key
-      </button>
-    )}
+    <div className="flex items-center gap-2">
+      {stepupChallengeRequired && onStepUpAuth && (
+        <button
+          onClick={() => onStepUpAuth()}
+          className="px-4 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-950/50 transition-all flex items-center gap-2"
+        >
+          <Lock className="w-3.5 h-3.5" /> Authenticate with Hardware Security Key
+        </button>
+      )}
+      {retryAction && (
+        <button
+          type="button"
+          onClick={() => retryAction()}
+          className="px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
+        >
+          Dismiss & Retry
+        </button>
+      )}
+    </div>
   </div>
 );
 

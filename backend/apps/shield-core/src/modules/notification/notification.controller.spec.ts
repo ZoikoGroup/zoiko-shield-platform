@@ -58,7 +58,7 @@ describe('NotificationController', () => {
     await expect(controller.list('tenant-1', user)).rejects.toThrow('db down');
   });
 
-  it('lists only the caller and the shared role inboxes of the caller tenant', async () => {
+  it('lists only the caller principal ID and email deliveries within the caller tenant (R11 / BUG-01)', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const { controller } = build({ findMany });
     await controller.list('tenant-1', user, '10');
@@ -66,8 +66,7 @@ describe('NotificationController', () => {
       tenant_id: 'tenant-1',
       OR: [
         { recipient_principal_id: 'principal-1' },
-        { recipient_principal_id: 'tenant-admin' },
-        { recipient_principal_id: 'soc-lead' },
+        { recipient_principal_id: 'owner@example.test' },
       ],
     });
   });

@@ -33,7 +33,7 @@
     "test:e2e:spine": "jest --config apps/shield-core/test/jest-e2e.json cross-service-spine.e2e-spec.ts --forceExit",
     "test:e2e:all": "npm run test:e2e:action && npm run test:e2e:ai && npm run test:e2e:anchor && npm run test:e2e:spine",
     "test:rls": "jest --config apps/shield-core/test/jest-rls.json --runInBand",
-    "verify": "npm run swagger:check && npm run check:ungrounded-terms && npm run check:capability-claims && npm run access:check && npm run check:evidence-index && npm test -- --runInBand && npm run test:e2e:spine && npm run test:e2e:all",
+    "verify": "npm run swagger:check && npm run check:ungrounded-terms && npm run check:capability-claims && npm run check:claim-register && npm run access:check && npm run check:evidence-index && npm test -- --runInBand && npm run test:e2e:spine && npm run test:e2e:all",
     "seed:platform-admin": "ts-node -r tsconfig-paths/register scripts/seed-platform-admin.ts",
     "seed:dev-tenant": "ts-node -r tsconfig-paths/register scripts/seed-dev-tenant.ts",
     "check:platform-admin": "ts-node -r tsconfig-paths/register scripts/check-super-admin.ts",

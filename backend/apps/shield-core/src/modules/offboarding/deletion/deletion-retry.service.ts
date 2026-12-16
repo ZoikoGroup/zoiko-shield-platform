@@ -86,7 +86,18 @@ export class DeletionRetryService {
         (task) =>
           task.status !== 'COMPLETED' && task.attempt < MAX_DELETION_ATTEMPTS,
       );
-      if (retryable.length === 0) continue;
+      // E13: If all deletion tasks completed but the run crashed during
+      // VERIFYING, resume verification instead of dropping the run forever.
+      if (retryable.length === 0) {
+        if (run.status === 'VERIFYING') {
+          await this.resume(
+            run.tenant_id,
+            run.id,
+            'resuming post-deletion verification',
+          );
+        }
+        continue;
+      }
       const due = retryable.every((task) => {
         if (!task.last_attempt_at) return true;
         return (

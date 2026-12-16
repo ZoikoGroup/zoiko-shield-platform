@@ -215,6 +215,7 @@ export class TwoManRuleService {
     rejectorId: string,
     rejectionReason: string,
   ): TwoManRuleTicket {
+    this.assertNotProductionInMemory();
     const key = `${tenantId}:${ticketId}`;
     const ticket = this.tickets.get(key);
 
@@ -246,6 +247,7 @@ export class TwoManRuleService {
    * Fetches an existing Two-Man Rule ticket.
    */
   getTicket(tenantId: string, ticketId: string): TwoManRuleTicket {
+    this.assertNotProductionInMemory();
     const key = `${tenantId}:${ticketId}`;
     const ticket = this.tickets.get(key);
 
@@ -274,6 +276,7 @@ export class TwoManRuleService {
     ticketId: string,
     proposalId: string,
   ): { valid: boolean; reason?: string; ticket?: TwoManRuleTicket } {
+    this.assertNotProductionInMemory();
     const key = `${tenantId}:${ticketId}`;
     const ticket = this.tickets.get(key);
 

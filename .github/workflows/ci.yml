@@ -165,8 +165,14 @@ jobs:
       - name: Run prompt-injection tests
         run: npx jest apps/shield-ai/src/security --no-coverage --forceExit
 
-      - name: Run anti-tampering E2E test
-        run: npm run test:e2e --passWithNoTests
+      - name: Run Public Trust Claim Register & Capability Publish Gates (W01-W13)
+        run: |
+          npm run check:claim-register
+          npm run check:capability-claims
+          npm run check:ungrounded-terms
+
+      - name: Run verifier tamper & air-gap tests
+        run: npx jest apps/verifier-cli/test --no-coverage --forceExit
 
   # ────────────────────────────────────────────────────────────────────────────
   # 5. Dependency Vulnerability Scan (fails on HIGH / CRITICAL)
@@ -332,13 +338,14 @@ jobs:
         working-directory: backend
         run: npm ci --no-audit --no-fund
 
-      - name: Generate Prisma Client & Run Migrations on Fresh DB
+      - name: Build backend & generate Prisma Client & Run Migrations on Fresh DB
         working-directory: backend
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/zoikoshield?schema=public
         run: |
           npx prisma generate
           npx prisma migrate deploy
+          npm run build:core
 
       - name: Build frontend in production mode
         working-directory: frontend

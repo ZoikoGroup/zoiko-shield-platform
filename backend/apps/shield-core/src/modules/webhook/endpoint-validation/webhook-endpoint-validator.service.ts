@@ -2,25 +2,40 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 
-const BLOCKED_HOSTNAMES = new Set(['localhost']);
+const BLOCKED_HOSTNAMES = new Set([
+  'localhost',
+  'localhost.localdomain',
+  'metadata.google.internal',
+  'metadata',
+  'instance-data',
+]);
 
 function isPrivateOrLoopbackIp(ip: string): boolean {
-  const version = isIP(ip);
+  const normalized = ip.trim().toLowerCase();
+  // Strip IPv4-mapped IPv6 prefix (::ffff:127.0.0.1, ::ffff:169.254.169.254)
+  if (normalized.startsWith('::ffff:')) {
+    const mappedV4 = normalized.slice('::ffff:'.length);
+    if (isIP(mappedV4) === 4) {
+      return isPrivateOrLoopbackIp(mappedV4);
+    }
+    return true;
+  }
+  const version = isIP(normalized);
   if (version === 4) {
-    const parts = ip.split('.').map(Number);
+    const parts = normalized.split('.').map(Number);
     if (parts[0] === 127) return true; // loopback
     if (parts[0] === 10) return true; // private
+    if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true; // RFC 6598 CGNAT
     if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true; // private
     if (parts[0] === 192 && parts[1] === 168) return true; // private
-    if (parts[0] === 169 && parts[1] === 254) return true; // link-local
+    if (parts[0] === 169 && parts[1] === 254) return true; // link-local / cloud metadata
     if (parts[0] === 0) return true;
     return false;
   }
   if (version === 6) {
-    const lower = ip.toLowerCase();
-    if (lower === '::1') return true; // loopback
-    if (lower.startsWith('fe80:')) return true; // link-local
-    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // unique local
+    if (normalized === '::1' || normalized === '::') return true; // loopback / unspecified
+    if (normalized.startsWith('fe80:')) return true; // link-local
+    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true; // unique local
     return false;
   }
   return false;

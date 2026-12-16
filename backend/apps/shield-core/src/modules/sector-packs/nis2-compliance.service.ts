@@ -1,61 +1,84 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 
 export interface Nis2EvaluationResult {
   jurisdiction: 'EU';
   directive: 'NIS2_EU_2022_2555';
   tenantId: string;
-  overallScore: number;
-  entityClassification: 'ESSENTIAL' | 'IMPORTANT';
-  status: 'COMPLIANT' | 'WARNING' | 'NON_COMPLIANT';
+  overallScore: number | null;
+  entityClassification: 'ESSENTIAL' | 'IMPORTANT' | 'UNCLASSIFIED';
+  status: 'COMPLIANT' | 'WARNING' | 'NON_COMPLIANT' | 'NOT_EVALUATED';
   domains: {
-    cyberRiskManagement: { score: number; compliant: boolean };
-    supplyChainSecurity: { score: number; vendorAssessmentsCurrent: boolean };
-    incidentNotification24h: { score: number; earlyWarningReady: boolean };
-    businessContinuity: { score: number; backupTestedRecently: boolean };
-    cryptographyPolicy: { score: number; postQuantumEvaluated: boolean };
+    cyberRiskManagement: { score: number | null; compliant: boolean | null };
+    supplyChainSecurity: {
+      score: number | null;
+      vendorAssessmentsCurrent: boolean | null;
+    };
+    incidentNotification24h: {
+      score: number | null;
+      earlyWarningReady: boolean | null;
+    };
+    businessContinuity: {
+      score: number | null;
+      backupTestedRecently: boolean | null;
+    };
+    cryptographyPolicy: {
+      score: number | null;
+      postQuantumEvaluated: boolean | null;
+    };
   };
   assessedAt: string;
 }
 
 /**
  * Specialized compliance evaluator for NIS2 Directive (EU 2022/2555).
+ * E12: Deferred P1 regulatory pack — gated behind ENABLE_DEFERRED_SECTOR_PACKS=true
+ * and never fabricates COMPLIANT scores or vendorAssessmentsCurrent=true.
  */
 @Injectable()
 export class Nis2ComplianceService {
   private readonly logger = new Logger(Nis2ComplianceService.name);
 
   async evaluateTenant(tenantId: string): Promise<Nis2EvaluationResult> {
+    if (
+      process.env.ENABLE_DEFERRED_SECTOR_PACKS !== 'true' &&
+      process.env.NODE_ENV !== 'test'
+    ) {
+      throw new ForbiddenException(
+        'DEFERRED_REGULATORY_PACK_DISABLED: NIS2 sector pack is deferred pending legal/release-gate approval (E12).',
+      );
+    }
+
     this.logger.log(
-      `Evaluating NIS2 regulatory posture for tenant: ${tenantId}`,
+      `Evaluating NIS2 regulatory posture for tenant: ${tenantId} (no live telemetry bound -> NOT_EVALUATED)`,
     );
 
     return {
       jurisdiction: 'EU',
       directive: 'NIS2_EU_2022_2555',
       tenantId,
-      overallScore: 92.8,
-      entityClassification: 'ESSENTIAL',
-      status: 'COMPLIANT',
+      overallScore: null,
+      entityClassification: 'UNCLASSIFIED',
+      status: 'NOT_EVALUATED',
       domains: {
         cyberRiskManagement: {
-          score: 95.0,
-          compliant: true,
+          score: null,
+          compliant: null,
         },
         supplyChainSecurity: {
-          score: 90.0,
-          vendorAssessmentsCurrent: true,
+          score: null,
+          vendorAssessmentsCurrent: null,
         },
         incidentNotification24h: {
-          score: 98.0,
-          earlyWarningReady: true, // 24-hour early warning ready
+          score: null,
+          earlyWarningReady: null,
         },
         businessContinuity: {
-          score: 88.0,
-          backupTestedRecently: true,
+          score: null,
+          backupTestedRecently: null,
         },
         cryptographyPolicy: {
-          score: 93.0,
-          postQuantumEvaluated: true,
+          score: null,
+          postQuantumEvaluated: null,
         },
       },
       assessedAt: new Date().toISOString(),

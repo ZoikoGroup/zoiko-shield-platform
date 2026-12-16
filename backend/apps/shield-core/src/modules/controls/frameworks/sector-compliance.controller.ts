@@ -1,5 +1,6 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Body,
@@ -123,6 +124,17 @@ export class SectorComplianceController {
     private readonly nis2Evaluator: Nis2ComplianceEvaluatorService,
   ) {}
 
+  private assertDeferredSectorPacksEnabled(): void {
+    if (
+      process.env.ENABLE_DEFERRED_SECTOR_PACKS !== 'true' &&
+      process.env.NODE_ENV !== 'test'
+    ) {
+      throw new ForbiddenException(
+        'DEFERRED_REGULATORY_PACK_DISABLED: Deferred P1 sector packs (DORA/NIS2) require ENABLE_DEFERRED_SECTOR_PACKS=true after release-gate approval (E12).',
+      );
+    }
+  }
+
   /**
    * POST /api/v1/compliance/dora/evaluate
    * Evaluate DORA EU 2022/2554 financial operational resilience posture.
@@ -134,6 +146,7 @@ export class SectorComplianceController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: EvaluateDoraPostureDto,
   ) {
+    this.assertDeferredSectorPacksEnabled();
     const tenantId = requireTenantId(headerTenantId || user.tenantId);
     const environmentId = requireEnvironmentId(
       user.environmentId || 'env-prod-01',
@@ -162,6 +175,7 @@ export class SectorComplianceController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: EvaluateNis2PostureDto,
   ) {
+    this.assertDeferredSectorPacksEnabled();
     const tenantId = requireTenantId(headerTenantId || user.tenantId);
     const environmentId = requireEnvironmentId(
       user.environmentId || 'env-prod-01',
@@ -189,6 +203,7 @@ export class SectorComplianceController {
     @Headers('x-tenant-id') headerTenantId: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
+    this.assertDeferredSectorPacksEnabled();
     const tenantId = requireTenantId(headerTenantId || user.tenantId);
     const environmentId = requireEnvironmentId(
       user.environmentId || 'env-prod-01',

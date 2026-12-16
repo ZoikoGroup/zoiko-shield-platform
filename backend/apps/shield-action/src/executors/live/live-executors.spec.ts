@@ -133,6 +133,7 @@ describe('Live GCP Native SOAR Action Executors', () => {
       actionType: 'BLOCK_PERIMETER_IP',
       targetRef: '203.0.113.88',
       authorityLevel: 'R2',
+      isSimulation: false,
       approval: { quorumId: 'quorum-1', proposalId: 'prop-1' },
       parameters: {
         securityPolicy: 'soar-perimeter-armor',
@@ -166,6 +167,7 @@ describe('Live GCP Native SOAR Action Executors', () => {
         actionType: 'REVOKE_GCP_SA_KEY',
         targetRef: 'admin-sa@zoiko-shield.iam.gserviceaccount.com',
         authorityLevel: 'R2',
+        isSimulation: false,
       }),
     ).rejects.toThrow('Dual-custody approval required');
   });

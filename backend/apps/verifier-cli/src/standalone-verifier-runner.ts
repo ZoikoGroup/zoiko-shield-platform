@@ -114,17 +114,16 @@ export class StandaloneVerifierRunner {
     } catch {
       treeProfile = null;
     }
-    const recomputedRoot = treeProfile
-      ? this.merkleVerifier.build(
-          evidenceLeaves.length > 0
-            ? evidenceLeaves
-            : [crypto.createHash('sha256').update('empty').digest('hex')],
-          treeProfile,
-        ).root
-      : 'UNSUPPORTED_TREE_PROFILE';
+    const recomputedRoot =
+      treeProfile && evidenceLeaves.length > 0
+        ? this.merkleVerifier.build(evidenceLeaves, treeProfile).root
+        : treeProfile
+          ? 'EMPTY_EVIDENCE_TREE'
+          : 'UNSUPPORTED_TREE_PROFILE';
     const declaredRoot = manifest.merkleRoot || envelope.merkleRoot || '';
     const merkleRootIntegrity =
       treeProfile !== null &&
+      evidenceLeaves.length > 0 &&
       corruptedFiles === 0 &&
       recomputedRoot === declaredRoot;
 

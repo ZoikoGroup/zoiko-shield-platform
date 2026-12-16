@@ -199,13 +199,15 @@ export class TrustCenterService {
       securityExhibits: [
         {
           key: 'DPA',
-          name: 'Data Processing Addendum v2.1',
-          status: 'EXECUTED',
+          name: 'Data Processing Addendum',
+          status:
+            accounts.length > 0 ? 'AVAILABLE_ON_CONTRACT' : 'UNDER_REVIEW',
         },
         {
           key: 'SLA',
-          name: 'Service Level Agreement Standard',
-          status: 'ACTIVE',
+          name: 'Service Level Agreement',
+          status:
+            accounts.length > 0 ? 'SUBJECT_TO_ORDER_SCHEDULE' : 'UNDER_REVIEW',
         },
         {
           key: 'SOC2_TYPE_II',

@@ -23,12 +23,16 @@ const SHIELD_INGEST_OWNED_TOPIC_PREFIXES = [
   'connector.',
   'ingestion.',
   'normalization.',
+  'telemetry.',
 ];
 
 @Injectable()
 export class OutboxPublisherService {
   private readonly logger = new Logger(OutboxPublisherService.name);
   private running = false;
+  // Track per-event failure backoff in-process so poison-pill rows do not
+  // starve newer events across consecutive 10s poll ticks (E03).
+  private readonly failedBackoffUntil = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -42,6 +46,7 @@ export class OutboxPublisherService {
     this.running = true;
 
     try {
+      const now = Date.now();
       const pending = await this.prisma.outboxEvent.findMany({
         where: {
           published_at: null,
@@ -53,10 +58,15 @@ export class OutboxPublisherService {
         take: 100,
       });
 
-      // Publish one at a time (keeps per-tenant ordering; one bad event cannot
-      // block the rest), then mark every successful one in a single UPDATE.
+      // Publish one at a time (keeps per-tenant ordering; skip events currently
+      // in failure backoff so one poison pill cannot starve the queue), then
+      // atomically mark only still-unpublished rows.
       const publishedIds: string[] = [];
       for (const event of pending) {
+        const retryAfter = this.failedBackoffUntil.get(event.id) ?? 0;
+        if (retryAfter > now) {
+          continue;
+        }
         try {
           await this.kafkaProducer.publishEvent(
             event.topic,
@@ -65,15 +75,17 @@ export class OutboxPublisherService {
             { correlationId: event.correlation_id ?? undefined },
           );
           publishedIds.push(event.id);
+          this.failedBackoffUntil.delete(event.id);
         } catch (err) {
+          this.failedBackoffUntil.set(event.id, now + 60_000);
           this.logger.error(
-            `Failed to publish outbox event ${event.id}: ${(err as Error).message}`,
+            `Failed to publish outbox event ${event.id} (backing off 60s): ${(err as Error).message}`,
           );
         }
       }
       if (publishedIds.length > 0) {
         await this.prisma.outboxEvent.updateMany({
-          where: { id: { in: publishedIds } },
+          where: { id: { in: publishedIds }, published_at: null },
           data: { published_at: new Date() },
         });
       }

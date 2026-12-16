@@ -203,4 +203,172 @@ describe('Verifier CLI Adversarial Tamper Detection Suite (ADR-01 & Spec §9)', 
 
     stdoutSpy.mockRestore();
   });
+
+  it('Scenario 7 (Phase 6): Missing evidence_index.jsonl and incomplete export fails closed (exit 1)', () => {
+    createPackageFixture(baseFixtureDir);
+    fs.rmSync(path.join(baseFixtureDir, 'evidence_index.jsonl'));
+    const exitCode = runVerifier(['verify', baseFixtureDir]);
+    expect(exitCode).toBe(1);
+    const cert = JSON.parse(
+      fs.readFileSync(path.join(baseFixtureDir, 'audit_certificate.json'), 'utf8'),
+    );
+    expect(cert.verificationStatus).toBe('TAMPER_DETECTED');
+    expect(cert.checks.merkleRootIntegrity).toBe(false);
+  });
+
+  it('Scenario 8 (Phase 6): Missing evidence file on disk fails closed (exit 1)', () => {
+    createPackageFixture(baseFixtureDir);
+    fs.rmSync(path.join(baseFixtureDir, 'evidence', 'SOC2_CC6_1_MFA.json'));
+    const exitCode = runVerifier(['verify', baseFixtureDir]);
+    expect(exitCode).toBe(1);
+    const cert = JSON.parse(
+      fs.readFileSync(path.join(baseFixtureDir, 'audit_certificate.json'), 'utf8'),
+    );
+    expect(cert.checks.evidenceFilesIntegrity.corruptedFiles).toBe(1);
+  });
+
+  it('Scenario 9 (Phase 6): Reordered Merkle leaves fail closed (exit 1)', () => {
+    createPackageFixture(baseFixtureDir);
+    const payload2 = { mfaEnforced: true, control: 'CC7.1' };
+    const hash2 = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(payload2))
+      .digest('hex');
+    const entry2 = crypto
+      .createHash('sha256')
+      .update(`0001:${hash2}:2`)
+      .digest('hex');
+    fs.writeFileSync(
+      path.join(baseFixtureDir, 'evidence', 'SOC2_CC7_1.json'),
+      JSON.stringify(payload2),
+    );
+    const line1 = fs
+      .readFileSync(path.join(baseFixtureDir, 'evidence_index.jsonl'), 'utf8')
+      .trim();
+    const line2 = JSON.stringify({
+      type: 'SOC2_CC7_1',
+      contentHash: hash2,
+      entryHash: entry2,
+    });
+    const entry1 = JSON.parse(line1).entryHash;
+
+    // Build manifest committed to [entry1, entry2]
+    const merkleVerifier = new StandaloneMerkleVerifier();
+    const expectedRoot = merkleVerifier.build([entry1, entry2]).root;
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(baseFixtureDir, 'manifest.json'), 'utf8'),
+    );
+    manifest.merkleRoot = expectedRoot;
+    manifest.manifestCore.merkleRoot = expectedRoot;
+    manifest.manifestCoreHash = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(manifest.manifestCore))
+      .digest('hex');
+    const serialized = JSON.stringify(manifest, null, 2);
+    fs.writeFileSync(path.join(baseFixtureDir, 'manifest.json'), serialized);
+    fs.writeFileSync(
+      path.join(baseFixtureDir, 'envelope.json'),
+      JSON.stringify({
+        packageId: manifest.packageId,
+        packageEnvelopeHash: crypto
+          .createHash('sha256')
+          .update(serialized)
+          .digest('hex'),
+      }),
+    );
+    // Write REORDERED leaves [entry2, entry1]
+    fs.writeFileSync(
+      path.join(baseFixtureDir, 'evidence_index.jsonl'),
+      `${line2}\n${line1}\n`,
+    );
+
+    const exitCode = runVerifier(['verify', baseFixtureDir]);
+    expect(exitCode).toBe(1);
+    const cert = JSON.parse(
+      fs.readFileSync(path.join(baseFixtureDir, 'audit_certificate.json'), 'utf8'),
+    );
+    expect(cert.checks.merkleRootIntegrity).toBe(false);
+  });
+
+  it('Scenario 10 (Phase 6): Wrong signing key, revoked key, and witness inconsistency all fail closed (exit 1)', () => {
+    createPackageFixture(baseFixtureDir);
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+    const { publicKey: wrongPublicKey } = crypto.generateKeyPairSync('ed25519');
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const wrongPubPem = wrongPublicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString();
+
+    const baseManifest = JSON.parse(
+      fs.readFileSync(path.join(baseFixtureDir, 'manifest.json'), 'utf8'),
+    );
+    const sig = crypto
+      .sign(null, Buffer.from(baseManifest.merkleRoot, 'utf8'), privateKey)
+      .toString('hex');
+
+    const writeManifestWithEnvelope = (m: any) => {
+      const s = JSON.stringify(m, null, 2);
+      fs.writeFileSync(path.join(baseFixtureDir, 'manifest.json'), s);
+      fs.writeFileSync(
+        path.join(baseFixtureDir, 'envelope.json'),
+        JSON.stringify({
+          packageId: m.packageId,
+          packageEnvelopeHash: crypto.createHash('sha256').update(s).digest('hex'),
+        }),
+      );
+    };
+
+    // 10a. Wrong signing key
+    writeManifestWithEnvelope({
+      ...baseManifest,
+      proofEnvelope: {
+        signature: sig,
+        signingKey: {
+          keyId: 'k-wrong',
+          publicKey: wrongPubPem,
+          algorithm: 'Ed25519',
+          status: 'ACTIVE',
+        },
+      },
+    });
+    expect(runVerifier(['verify', baseFixtureDir])).toBe(1);
+
+    // 10b. Revoked signing key
+    writeManifestWithEnvelope({
+      ...baseManifest,
+      proofEnvelope: {
+        signature: sig,
+        signingKey: {
+          keyId: 'k-revoked',
+          publicKey: pubPem,
+          algorithm: 'Ed25519',
+          status: 'REVOKED',
+        },
+      },
+    });
+    expect(runVerifier(['verify', baseFixtureDir])).toBe(1);
+
+    // 10c. Witness inconsistency (split-view merkleRoot)
+    writeManifestWithEnvelope({
+      ...baseManifest,
+      proofEnvelope: {
+        signature: sig,
+        signingKey: {
+          keyId: 'k-valid',
+          publicKey: pubPem,
+          algorithm: 'Ed25519',
+          status: 'ACTIVE',
+        },
+        witnessReceipts: [
+          {
+            witnessId: 'w-1',
+            witnessType: 'MOCK',
+            merkleRoot: '0'.repeat(64),
+            receiptHash: '1'.repeat(64),
+          },
+        ],
+      },
+    });
+    expect(runVerifier(['verify', baseFixtureDir])).toBe(1);
+  });
 });

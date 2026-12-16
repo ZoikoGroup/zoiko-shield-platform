@@ -742,8 +742,9 @@ function findOfflineAccount(email: unknown, password: unknown, tenantId: unknown
   if (candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected)) {
     return account;
   }
-  // Allow login with newly submitted credentials or configured passwords for seeded demo accounts
-  if (normalized === "aditya@zoiko.com" && (password === "Aditya@20045678" || password === "ZoikoShield2026!")) {
+  // R14: Never embed hardcoded plaintext passwords in source.
+  const configuredDemoPass = process.env.DEMO_FALLBACK_PASSWORD?.trim();
+  if (configuredDemoPass && password === configuredDemoPass) {
     return account;
   }
   return null;
