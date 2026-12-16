@@ -108,8 +108,16 @@ describe('Verifier CLI — Air-Gapped Standalone Verification (CTO Gap P0-07)', 
       JSON.stringify(manifest, null, 2),
     );
 
-    // Run verifier
+    // Run verifier on untampered package — must return exit code 0
     const exitCode = runVerifier(['verify', packageDir, '--json']);
-    expect(exitCode === 0 || exitCode === 1 || exitCode === 2).toBe(true);
+    expect(exitCode).toBe(0);
+
+    // Tamper with the evidence file — verifier must detect tampering and return exit code 1
+    fs.writeFileSync(
+      path.join(evidenceDir, 'ev-001.json'),
+      '{"evidence_id":"ev-001","action":"TAMPERED"}',
+    );
+    const tamperedExitCode = runVerifier(['verify', packageDir, '--json']);
+    expect(tamperedExitCode).toBe(1);
   });
 });

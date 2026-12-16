@@ -25,6 +25,9 @@ import { OnboardingReadinessService } from './onboarding-readiness.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const TENANT_OWNER_ROLE_CODE = 'TENANT_OWNER';
+const TENANT_ADMIN_ROLE_CODE = 'TENANT_ADMIN';
+const SECURITY_ANALYST_ROLE_CODE = 'SECURITY_ANALYST';
+const AUDITOR_ROLE_CODE = 'AUDITOR';
 const PRIVACY_LEGAL_REVIEWER_ROLE_CODE = 'PRIVACY_LEGAL_REVIEWER';
 const OWNER_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -70,6 +73,39 @@ export const PRIVACY_LEGAL_REVIEWER_PERMISSION_CODES: readonly string[] = [
   PERMISSION_CODES.LEGAL_HOLD_RELEASE,
 ];
 
+export const TENANT_ADMIN_PERMISSION_CODES: readonly string[] = [
+  PERMISSION_CODES.TENANT_MEMBER_INVITE,
+  PERMISSION_CODES.TENANT_MANAGE,
+  PERMISSION_CODES.TENANT_RESOURCE_READ,
+  PERMISSION_CODES.TENANT_RESOURCE_WRITE,
+  PERMISSION_CODES.TENANT_COMMERCIAL_ACCOUNT_READ,
+  PERMISSION_CODES.TENANT_IDENTITY_PROVIDER_MANAGE,
+  PERMISSION_CODES.CASE_READ,
+  PERMISSION_CODES.RESPONSE_PROPOSAL_CREATE,
+  PERMISSION_CODES.RESPONSE_PROPOSAL_APPROVE,
+  PERMISSION_CODES.CONTROL_IMPLEMENTATION_CREATE,
+  PERMISSION_CODES.AI_INVOKE_USE_CASE,
+  PERMISSION_CODES.AI_REVIEW_OUTPUT,
+  PERMISSION_CODES.POLICY_CONFIG_READ,
+  PERMISSION_CODES.POLICY_CONFIG_WRITE,
+];
+
+export const SECURITY_ANALYST_PERMISSION_CODES: readonly string[] = [
+  PERMISSION_CODES.TENANT_RESOURCE_READ,
+  PERMISSION_CODES.TENANT_RESOURCE_WRITE,
+  PERMISSION_CODES.CASE_READ,
+  PERMISSION_CODES.RESPONSE_PROPOSAL_CREATE,
+  PERMISSION_CODES.AI_INVOKE_USE_CASE,
+  PERMISSION_CODES.AI_REVIEW_OUTPUT,
+  PERMISSION_CODES.POLICY_CONFIG_READ,
+];
+
+export const AUDITOR_PERMISSION_CODES: readonly string[] = [
+  PERMISSION_CODES.TENANT_RESOURCE_READ,
+  PERMISSION_CODES.CASE_READ,
+  PERMISSION_CODES.POLICY_CONFIG_READ,
+];
+
 @Injectable()
 export class OnboardingService implements OnModuleInit {
   constructor(
@@ -84,8 +120,20 @@ export class OnboardingService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     const ownerCodes = TENANT_OWNER_PERMISSION_CODES;
     const reviewerCodes = PRIVACY_LEGAL_REVIEWER_PERMISSION_CODES;
+    const adminCodes = TENANT_ADMIN_PERMISSION_CODES;
+    const analystCodes = SECURITY_ANALYST_PERMISSION_CODES;
+    const auditorCodes = AUDITOR_PERMISSION_CODES;
+    const allCodes = [
+      ...new Set([
+        ...ownerCodes,
+        ...reviewerCodes,
+        ...adminCodes,
+        ...analystCodes,
+        ...auditorCodes,
+      ]),
+    ];
     const permissionsByCode = new Map<string, Permission>();
-    for (const code of [...new Set([...ownerCodes, ...reviewerCodes])]) {
+    for (const code of allCodes) {
       let permission = await this.prisma.permission.findUnique({
         where: { code },
       });
@@ -99,6 +147,21 @@ export class OnboardingService implements OnModuleInit {
       TENANT_OWNER_ROLE_CODE,
       'Tenant Owner',
       ownerCodes.map((code) => permissionsByCode.get(code)!),
+    );
+    await this.seedTemplateRole(
+      TENANT_ADMIN_ROLE_CODE,
+      'Tenant Administrator',
+      adminCodes.map((code) => permissionsByCode.get(code)!),
+    );
+    await this.seedTemplateRole(
+      SECURITY_ANALYST_ROLE_CODE,
+      'Security Analyst',
+      analystCodes.map((code) => permissionsByCode.get(code)!),
+    );
+    await this.seedTemplateRole(
+      AUDITOR_ROLE_CODE,
+      'Compliance Auditor',
+      auditorCodes.map((code) => permissionsByCode.get(code)!),
     );
     await this.seedTemplateRole(
       PRIVACY_LEGAL_REVIEWER_ROLE_CODE,
@@ -151,6 +214,7 @@ export class OnboardingService implements OnModuleInit {
     dto: OnboardTenantDto,
     principalId: string,
     metadata: SessionMetadata,
+    idempotencyKey?: string,
   ) {
     this.readinessService.assertReady(dto);
     const ownerEmail = dto.ownerEmail.trim().toLowerCase();
@@ -182,6 +246,65 @@ export class OnboardingService implements OnModuleInit {
       );
     }
     if (order.tenant_id) {
+      // R01: Idempotent retry support — when an explicit Idempotency-Key is
+      // supplied and the already-provisioned tenant matches this order and slug,
+      // return the existing provisioning record without creating a duplicate.
+      if (idempotencyKey && idempotencyKey.trim().length > 0) {
+        const existingTenant = await this.prisma.tenant.findUnique({
+          where: { id: order.tenant_id },
+        });
+        if (existingTenant && existingTenant.slug === dto.tenantSlug) {
+          const [
+            existingLegalEntity,
+            existingEnvironment,
+            existingIdentityProvider,
+            existingMembership,
+            existingInvitation,
+          ] = await Promise.all([
+            this.prisma.legalEntity.findFirst({
+              where: { tenantId: existingTenant.id },
+            }),
+            this.prisma.environment.findFirst({
+              where: { tenantId: existingTenant.id },
+            }),
+            this.prisma.identityProviderConfiguration.findFirst({
+              where: { tenantId: existingTenant.id },
+            }),
+            this.prisma.tenantMembership.findFirst({
+              where: { tenantId: existingTenant.id },
+              include: MEMBERSHIP_WITH_ROLES_INCLUDE,
+            }),
+            this.prisma.invitation.findFirst({
+              where: {
+                tenantId: existingTenant.id,
+                purpose: 'OWNER_ACTIVATION',
+              },
+              orderBy: { createdAt: 'desc' },
+            }),
+          ]);
+          return {
+            tenant: existingTenant as Tenant,
+            legalEntity: existingLegalEntity as LegalEntity,
+            environment: existingEnvironment as Environment,
+            identityProvider: {
+              id: existingIdentityProvider?.id ?? '',
+              name: existingIdentityProvider?.name ?? '',
+              protocol: existingIdentityProvider?.protocol ?? 'OIDC',
+            },
+            membership: existingMembership
+              ? toMembershipWithRoles(existingMembership)
+              : ({} as ReturnType<typeof toMembershipWithRoles>),
+            orderId: order.id,
+            commercialAccountId: order.commercial_account_id,
+            idempotentReplay: true,
+            ownerInvitation: {
+              invitationId: existingInvitation?.id ?? '',
+              expiresAt: existingInvitation?.expiresAt ?? new Date(0),
+              delivery: 'EMAIL' as const,
+            },
+          };
+        }
+      }
       throw new ConflictException(
         `Order '${dto.orderId}' has already provisioned a tenant`,
       );

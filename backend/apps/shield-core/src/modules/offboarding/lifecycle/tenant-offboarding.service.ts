@@ -99,6 +99,11 @@ export class TenantOffboardingService {
   /** Never destroys records before the required export has completed/verified/manifested (spec §74). */
   async startFinalExport(tenantId: string, runId: string) {
     const run = await this.assertOwnership(tenantId, runId);
+    if (!['INITIATED', 'EXPORTING', 'FAILED'].includes(run.status)) {
+      throw new ConflictException(
+        `Offboarding run '${runId}' cannot start final export from status '${run.status}'`,
+      );
+    }
     const job = await this.exportJobService.create({
       tenantId,
       requestedBy: run.requested_by,
@@ -124,7 +129,9 @@ export class TenantOffboardingService {
     const finished = await this.prisma.exportJob.findUniqueOrThrow({
       where: { id: job.id },
     });
-    if (finished.status !== 'READY' && finished.status !== 'PARTIAL') {
+    // E13: Never treat a PARTIAL final export as EXPORT_READY — deletion must
+    // not proceed until the full tenant export completes cleanly.
+    if (finished.status !== 'READY') {
       await this.prisma.tenantOffboardingRun.update({
         where: { id: run.id },
         data: { status: 'FAILED' },
@@ -146,6 +153,17 @@ export class TenantOffboardingService {
         `Offboarding run '${runId}' must be EXPORT_READY before freezing access (currently ${run.status})`,
       );
     }
+
+    // E13: Suspend and revoke active API clients BEFORE committing ACCESS_FROZEN
+    // so any mid-flight failure leaves the run retryable rather than stuck.
+    const apiClients = await this.prisma.apiClient.findMany({
+      where: { tenant_id: tenantId, status: 'ACTIVE' },
+    });
+    for (const client of apiClients) {
+      await this.apiClientService.suspend(tenantId, client.id);
+      await this.apiClientService.revoke(tenantId, client.id);
+    }
+
     const [updated] = await this.prisma.$transaction([
       this.prisma.tenantOffboardingRun.update({
         where: { id: run.id },
@@ -161,14 +179,6 @@ export class TenantOffboardingService {
       }),
     ]);
 
-    // API clients: SUSPENDED, then credentials REVOKED (spec §76) — no new token issuance from here on.
-    const apiClients = await this.prisma.apiClient.findMany({
-      where: { tenant_id: tenantId, status: 'ACTIVE' },
-    });
-    for (const client of apiClients) {
-      await this.apiClientService.suspend(tenantId, client.id);
-      await this.apiClientService.revoke(tenantId, client.id);
-    }
     return updated;
   }
 

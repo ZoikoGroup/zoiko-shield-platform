@@ -63,6 +63,11 @@ export class AddPaymentMethodDto {
   @IsOptional()
   @IsObject()
   billingDetails?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  idempotencyKey?: string;
 }
 
 export class AccountingHandoffExportDto {
@@ -73,6 +78,11 @@ export class AccountingHandoffExportDto {
 
   @IsIn(['CSV', 'JSON', 'QUICKBOOKS_IIF', 'NETSUITE_CSV'])
   exportFormat!: 'CSV' | 'JSON' | 'QUICKBOOKS_IIF' | 'NETSUITE_CSV';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  idempotencyKey?: string;
 }
 
 @Injectable()
@@ -90,12 +100,37 @@ export class PaymentMethodService {
       );
     }
 
+    const idempotencyKey =
+      dto.idempotencyKey?.trim() ||
+      `pm-add-${tenantId}-${dto.commercialAccountId}-${dto.providerPaymentMethodRef}`;
+
+    const existingEvent = await this.prisma.commercialEvent.findFirst({
+      where: {
+        tenant_id: tenantId,
+        idempotency_key: idempotencyKey,
+      },
+    });
+    if (existingEvent) {
+      return {
+        paymentMethodId: existingEvent.id,
+        tenantId,
+        commercialAccountId: dto.commercialAccountId,
+        type: dto.type,
+        provider: dto.provider,
+        lastFour: dto.lastFour,
+        isPrimary: dto.isPrimary ?? true,
+        status: 'ACTIVE',
+        addedAt: existingEvent.created_at,
+        idempotentReplay: true,
+      };
+    }
+
     const event = await this.prisma.commercialEvent.create({
       data: {
         event_type: 'payment_method.added',
         tenant_id: tenantId,
         actor: actorId,
-        idempotency_key: `pm-add-${dto.commercialAccountId}-${Date.now()}`,
+        idempotency_key: idempotencyKey,
         payload: JSON.stringify({
           commercialAccountId: dto.commercialAccountId,
           type: dto.type,
@@ -153,11 +188,29 @@ export class PaymentMethodService {
     dto: AccountingHandoffExportDto,
     actorId: string,
   ) {
-    const invoices = await this.prisma.commercialInvoice.findMany({
-      where: { status: { in: ['ISSUED', 'PAID'] } },
-      include: { lines: true },
-      take: 100,
+    // E01 / E15: Strictly scope exported invoices to commercial accounts
+    // belonging to the authenticated tenant (never leak cross-tenant invoices).
+    const tenantAccounts = await this.prisma.commercialAccount.findMany({
+      where: {
+        tenantBindings: {
+          some: { tenant_id: tenantId, status: 'ACTIVE' },
+        },
+      },
+      select: { id: true },
     });
+    const accountIds = tenantAccounts.map((a) => a.id);
+
+    const invoices =
+      accountIds.length === 0
+        ? []
+        : await this.prisma.commercialInvoice.findMany({
+            where: {
+              commercial_account_id: { in: accountIds },
+              status: { in: ['ISSUED', 'PAID'] },
+            },
+            include: { lines: true },
+            take: 100,
+          });
 
     const handoffLines = invoices.map((inv) => ({
       invoiceId: inv.id,
@@ -170,20 +223,33 @@ export class PaymentMethodService {
       arAccountCode: '1200-ACCOUNTS-RECEIVABLE',
     }));
 
-    const event = await this.prisma.commercialEvent.create({
-      data: {
-        event_type: 'accounting.handoff_exported',
+    const idempotencyKey =
+      dto.idempotencyKey?.trim() ||
+      `acct-handoff-${tenantId}-${dto.periodKey}-${dto.exportFormat}`;
+
+    const existingExport = await this.prisma.commercialEvent.findFirst({
+      where: {
         tenant_id: tenantId,
-        actor: actorId,
-        idempotency_key: `acct-handoff-${dto.periodKey}-${Date.now()}`,
-        payload: JSON.stringify({
-          periodKey: dto.periodKey,
-          format: dto.exportFormat,
-          totalInvoicesExported: invoices.length,
-          exportedAt: new Date().toISOString(),
-        }),
+        idempotency_key: idempotencyKey,
       },
     });
+
+    const event =
+      existingExport ??
+      (await this.prisma.commercialEvent.create({
+        data: {
+          event_type: 'accounting.handoff_exported',
+          tenant_id: tenantId,
+          actor: actorId,
+          idempotency_key: idempotencyKey,
+          payload: JSON.stringify({
+            periodKey: dto.periodKey,
+            format: dto.exportFormat,
+            totalInvoicesExported: invoices.length,
+            exportedAt: new Date().toISOString(),
+          }),
+        },
+      }));
 
     return {
       exportBatchId: event.id,
@@ -193,22 +259,33 @@ export class PaymentMethodService {
       handoffData: handoffLines,
       exportedAt: event.created_at,
       exportedBy: actorId,
+      idempotentReplay: Boolean(existingExport),
     };
   }
 
   getSellerMerchantConfig() {
+    // W06: Neutral env-driven entity identity pending Legal confirmation.
+    const sellerLegalEntity =
+      process.env.VENDOR_LEGAL_ENTITY_NAME?.trim() ||
+      'Zoiko Shield (Legal Entity Confirmation Pending)';
+    const taxId = process.env.VENDOR_TAX_ID?.trim() || 'ON_REQUEST';
+    const stripeAccountId =
+      process.env.STRIPE_MERCHANT_ACCOUNT_ID?.trim() || 'UNCONFIGURED';
+    const adyenMerchantAccount =
+      process.env.ADYEN_MERCHANT_ACCOUNT?.trim() || 'UNCONFIGURED';
+
     return {
-      sellerLegalEntity: 'Zoiko Tech Inc.',
-      taxId: 'US-983421049',
+      sellerLegalEntity,
+      taxId,
       merchantAccounts: [
         {
           provider: 'STRIPE',
-          accountId: 'acct_1ZoikoShieldProd',
+          accountId: stripeAccountId,
           region: 'US/GLOBAL',
         },
         {
           provider: 'ADYEN',
-          merchantAccount: 'ZoikoTechECOM',
+          merchantAccount: adyenMerchantAccount,
           region: 'EU/UK',
         },
       ],

@@ -109,11 +109,23 @@ export class NotificationDispatchService {
               })
             : { delivered: false, errorCode: 'NO_CHANNEL_ADAPTER' };
 
+          // R08: Email relay acceptance is PROVIDER_ACCEPTED (not DELIVERED).
+          // IN_APP persistence is directly delivered inside the platform store.
+          const isExternalRelayChannel =
+            channelType === 'EMAIL' ||
+            channelType === 'SLACK' ||
+            channelType === 'TEAMS';
+          const resolvedStatus = result.delivered
+            ? isExternalRelayChannel
+              ? 'PROVIDER_ACCEPTED'
+              : 'DELIVERED'
+            : 'FAILED';
+
           await this.prisma.notificationDelivery.update({
             where: { id: delivery.id },
             data: {
-              status: result.delivered ? 'DELIVERED' : 'FAILED',
-              delivered_at: result.delivered ? new Date() : null,
+              status: resolvedStatus,
+              delivered_at: resolvedStatus === 'DELIVERED' ? new Date() : null,
               error_code: result.errorCode,
               template_version: template.version,
             },

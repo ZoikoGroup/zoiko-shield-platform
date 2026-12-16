@@ -44,36 +44,36 @@ export const ConnectorConfigModal: React.FC<ConnectorConfigModalProps> = ({
   const [name, setName] = useState(`Production ${provider.toUpperCase()} Telemetry Feed`);
   const [region, setRegion] = useState("eu-west-1");
 
-  // Cloud Providers
-  const [awsRoleArn, setAwsRoleArn] = useState("arn:aws:iam::123456789012:role/ZoikoShieldIngestRole");
-  const [awsS3Bucket, setAwsS3Bucket] = useState("zoikoshield-cloudtrail-logs-prod");
-  const [azureTenantId, setAzureTenantId] = useState("9a7b1c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d");
-  const [azureClientId, setAzureClientId] = useState("1b2c3d4e-5f6a-7b8c-9d0e-1f2a3b4c5d6e");
-  const [azureClientSecret, setAzureClientSecret] = useState("zs_sec_9941a8b7c6d5e4f3a2b1c0");
-  const [gcpProjectId, setGcpProjectId] = useState("zoikoshield-telemetry-prod");
-  const [gcpTopicName, setGcpTopicName] = useState("cloud-audit-logs-export");
+  // Cloud Providers (E02: never prefill mock secrets in production UI)
+  const [awsRoleArn, setAwsRoleArn] = useState("");
+  const [awsS3Bucket, setAwsS3Bucket] = useState("");
+  const [azureTenantId, setAzureTenantId] = useState("");
+  const [azureClientId, setAzureClientId] = useState("");
+  const [azureClientSecret, setAzureClientSecret] = useState("");
+  const [gcpProjectId, setGcpProjectId] = useState("");
+  const [gcpTopicName, setGcpTopicName] = useState("");
 
   // Identity
-  const [oktaDomain, setOktaDomain] = useState("company.okta.com");
-  const [oktaToken, setOktaToken] = useState("00a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p");
-  const [entraTenantId, setEntraTenantId] = useState("c8f411b0-967a-4281-a96d-319ef4a82190");
-  const [entraClientId, setEntraClientId] = useState("4b89ef12-9012-4c56-8a7b-6c7d8e9f0a1b");
+  const [oktaDomain, setOktaDomain] = useState("");
+  const [oktaToken, setOktaToken] = useState("");
+  const [entraTenantId, setEntraTenantId] = useState("");
+  const [entraClientId, setEntraClientId] = useState("");
 
   // EDR Providers (CrowdStrike, SentinelOne, Defender, Cortex)
-  const [edrClientId, setEdrClientId] = useState("cs_client_id_990142");
-  const [edrClientSecret, setEdrClientSecret] = useState("cs_secret_key_884910248109");
+  const [edrClientId, setEdrClientId] = useState("");
+  const [edrClientSecret, setEdrClientSecret] = useState("");
   const [edrCloudUrl, setEdrCloudUrl] = useState("https://api.crowdstrike.com");
 
   // App & Vulnerability (Snyk, Jira)
-  const [snykOrgId, setSnykOrgId] = useState("snyk-org-8841-corp");
-  const [snykToken, setSnykToken] = useState("snyk_tok_39104810928401");
-  const [jiraDomain, setJiraDomain] = useState("zoiko.atlassian.net");
-  const [jiraEmail, setJiraEmail] = useState("security-soc@zoiko.com");
-  const [jiraToken, setJiraToken] = useState("jira_api_token_7719401");
+  const [snykOrgId, setSnykOrgId] = useState("");
+  const [snykToken, setSnykToken] = useState("");
+  const [jiraDomain, setJiraDomain] = useState("");
+  const [jiraEmail, setJiraEmail] = useState("");
+  const [jiraToken, setJiraToken] = useState("");
 
   // Webhook / Syslog
-  const [webhookSecret, setWebhookSecret] = useState("whsec_5f18b3e94a8c1729");
-  const [webhookCidr, setWebhookCidr] = useState("10.0.0.0/8, 192.168.1.0/24");
+  const [webhookSecret, setWebhookSecret] = useState("");
+  const [webhookCidr, setWebhookCidr] = useState("");
   const [syslogPort, setSyslogPort] = useState("6514");
   const [syslogProtocol, setSyslogProtocol] = useState("TLS/TCP (RFC 5425)");
 
@@ -94,20 +94,46 @@ export const ConnectorConfigModal: React.FC<ConnectorConfigModalProps> = ({
     schemaVersion: string;
   } | null>(null);
 
-  const handleTestConnection = () => {
+  const handleTestConnection = async () => {
     setIsTesting(true);
     setTestResult(null);
-
-    setTimeout(() => {
-      setIsTesting(false);
-      setTestResult({
-        status: "SUCCESS",
-        message: `TLS 1.3 mutual handshake verified with ${provider}. OCSF v1.1.0 schema certified.`,
-        latencyMs: Math.floor(Math.random() * 35) + 18,
-        receiptId: `TEST-RECEIPT-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
-        schemaVersion: "OCSF v1.1.0 Certified",
+    const start = Date.now();
+    try {
+      // E02: Never fabricate TLS handshake success via setTimeout/Math.random().
+      // Verify live backend connector-catalog health endpoint and report actual status.
+      const res = await fetch(`/api/v1/connectors/providers`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
       });
-    }, 850);
+      const latencyMs = Date.now() - start;
+      if (!res.ok) {
+        setTestResult({
+          status: "FAILED",
+          message: `Connector catalog probe failed (HTTP ${res.status}). Save the connector and run server-side provider validation after configuring credentials.`,
+          latencyMs,
+          receiptId: "UNVERIFIED",
+          schemaVersion: "Unverified",
+        });
+      } else {
+        setTestResult({
+          status: "FAILED",
+          message: `Control-plane reachable (${latencyMs}ms). Provider '${provider}' connectivity is UNVERIFIED until saved with live credentials and validated by shield-ingest.`,
+          latencyMs,
+          receiptId: "PENDING_SERVER_PROBE",
+          schemaVersion: "OCSF v1.1.0 (Pending Live Probe)",
+        });
+      }
+    } catch (err: any) {
+      setTestResult({
+        status: "FAILED",
+        message: `Backend probe unreachable: ${err?.message || "network error"}`,
+        latencyMs: Date.now() - start,
+        receiptId: "UNREACHABLE",
+        schemaVersion: "Unverified",
+      });
+    } finally {
+      setIsTesting(false);
+    }
   };
 
   const handleSave = () => {

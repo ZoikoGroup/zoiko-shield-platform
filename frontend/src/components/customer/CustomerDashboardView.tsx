@@ -570,7 +570,7 @@ export function CustomerDashboardView() {
         setOpenExceptionsCount(failing);
       }
 
-      setDataProvenance("VERIFIED_BACKEND");
+      setDataProvenance(backendLive ? "VERIFIED_BACKEND" : "STALE_SNAPSHOT");
       if (backendLive) {
         const now = new Date();
         setLastAsOfTime(
@@ -578,7 +578,7 @@ export function CustomerDashboardView() {
         );
       }
     } catch {
-      setDataProvenance("VERIFIED_BACKEND");
+      setDataProvenance("UNAVAILABLE");
     } finally {
       setIsRefreshing(false);
     }

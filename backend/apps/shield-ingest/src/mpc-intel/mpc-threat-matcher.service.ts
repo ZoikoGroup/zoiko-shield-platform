@@ -112,12 +112,17 @@ export class MpcThreatMatcherService {
   private readonly datasetCache: MpcServerDatasetEntry[];
 
   constructor() {
+    const envSeed = process.env.MPC_THREAT_FEED_OPRF_SEED?.trim();
+    if (!envSeed && process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'MPC_THREAT_FEED_OPRF_SEED must be explicitly configured in production (E04/R13).',
+      );
+    }
     const seedMaterial =
-      process.env.MPC_THREAT_FEED_OPRF_SEED?.trim() ||
-      'DEV_ONLY_MPC_OPRF_SEED_DO_NOT_USE_IN_PRODUCTION';
-    if (!process.env.MPC_THREAT_FEED_OPRF_SEED?.trim()) {
+      envSeed || 'DEV_ONLY_MPC_OPRF_SEED_DO_NOT_USE_IN_PRODUCTION';
+    if (!envSeed) {
       this.logger.warn(
-        'MPC_THREAT_FEED_OPRF_SEED is not set — using a fixed development seed. Set it in production so the OPRF key is not a public literal.',
+        'MPC_THREAT_FEED_OPRF_SEED is not set — using a fixed development seed outside production. Set it in production so the OPRF key is not a public literal.',
       );
     }
     const seed = crypto.createHash('sha256').update(seedMaterial).digest();

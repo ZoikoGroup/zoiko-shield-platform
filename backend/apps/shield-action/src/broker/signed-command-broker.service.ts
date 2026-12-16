@@ -1,10 +1,11 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import {
   GOVERNED_COMMAND_SIGNER,
   type CommandSigningPayload,
   type GovernedCommandSigner,
 } from '../command-signing/command-signer.interface';
+import { FreezeControllerService } from '../freeze-controller/freeze-controller.service';
 
 export interface SignedCommandEnvelope {
   commandId: string;
@@ -22,6 +23,8 @@ export interface SignedCommandEnvelope {
   authorityLevel: 'R0' | 'R1' | 'R2' | 'R3' | 'R4';
   approvalRef: string;
   policyVersion: string;
+  parameterDigest?: string;
+  entitlementVersion?: string;
   expiresAt: string; // ISO 8601
   nonce: string;
   signature: string;
@@ -40,7 +43,8 @@ export interface GovernedActionExecutionReceipt {
     | 'EXECUTED_SUCCESSFULLY'
     | 'REJECTED_VALIDATION_FAILURE'
     | 'REJECTED_EXPIRED_COMMAND'
-    | 'REJECTED_REPLAY_NONCE';
+    | 'REJECTED_REPLAY_NONCE'
+    | 'REJECTED_FROZEN_TENANT';
   observedState: 'TARGET_CONTAINED' | 'NO_CHANGE';
   rollbackReceiptId?: string;
   executedAt: string;
@@ -61,6 +65,8 @@ export class SignedCommandBrokerService {
   constructor(
     @Inject(GOVERNED_COMMAND_SIGNER)
     private readonly signer: GovernedCommandSigner,
+    @Optional()
+    private readonly freezeController?: FreezeControllerService,
   ) {}
 
   private signingPayload(
@@ -78,6 +84,8 @@ export class SignedCommandBrokerService {
       authorityLevel: envelope.authorityLevel,
       approvalRef: envelope.approvalRef,
       policyVersion: envelope.policyVersion,
+      parameterDigest: envelope.parameterDigest,
+      entitlementVersion: envelope.entitlementVersion,
       expiresAt: envelope.expiresAt,
       nonce: envelope.nonce,
       executionMode,
@@ -103,7 +111,8 @@ export class SignedCommandBrokerService {
     approvalRef: string,
     policyVersion: string,
     ttlSeconds = 300,
-    executionMode: 'SIMULATION' | 'LIVE' = 'LIVE',
+    executionMode: 'SIMULATION' | 'LIVE' = 'SIMULATION',
+    options?: { parameterDigest?: string; entitlementVersion?: string },
   ): Promise<SignedCommandEnvelope> {
     const unsigned = {
       commandId: `cmd-${crypto.randomUUID()}`,
@@ -113,6 +122,12 @@ export class SignedCommandBrokerService {
       authorityLevel,
       approvalRef,
       policyVersion,
+      ...(options?.parameterDigest
+        ? { parameterDigest: options.parameterDigest }
+        : {}),
+      ...(options?.entitlementVersion
+        ? { entitlementVersion: options.entitlementVersion }
+        : {}),
       expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
       nonce: crypto.randomBytes(16).toString('hex'),
     };
@@ -134,7 +149,7 @@ export class SignedCommandBrokerService {
    */
   async dispatchGovernedCommand(
     envelope: SignedCommandEnvelope,
-    executionMode: 'SIMULATION' | 'LIVE' = 'LIVE',
+    executionMode: 'SIMULATION' | 'LIVE' = 'SIMULATION',
   ): Promise<GovernedActionExecutionReceipt> {
     const receiptId = `rcpt-gov-${crypto.randomUUID()}`;
     const executedAt = new Date().toISOString();
@@ -157,7 +172,8 @@ export class SignedCommandBrokerService {
       );
     }
 
-    // 1. Replay prevention: check nonce
+    // 1. Replay prevention: check nonce (do NOT mutate consumedNonces until
+    // expiry, freeze, and cryptographic signature all pass!)
     if (this.consumedNonces.has(envelope.nonce)) {
       this.logger.error(
         `🚨 [REPLAY ATTACK INTERCEPTED] Command '${envelope.commandId}' attempted with consumed nonce: ${envelope.nonce}`,
@@ -170,7 +186,6 @@ export class SignedCommandBrokerService {
         executedAt,
       );
     }
-    this.consumedNonces.add(envelope.nonce);
 
     // 2. Check expiration
     if (new Date(envelope.expiresAt).getTime() < Date.now()) {
@@ -186,8 +201,27 @@ export class SignedCommandBrokerService {
       );
     }
 
-    // 3. Signature verification against the key that signed it, not a hash
-    //    anyone holding the envelope could recompute.
+    // 3. E07: Emergency freeze check immediately before dispatch
+    if (this.freezeController) {
+      const freezeStatus = await this.freezeController.isFrozen({
+        tenantId: envelope.tenantId,
+        actionType: envelope.actionType,
+      });
+      if (freezeStatus?.frozen) {
+        this.logger.error(
+          `🛑 [FREEZE ACTIVE] Command '${envelope.commandId}' denied for frozen tenant '${envelope.tenantId}' (${freezeStatus.reason || 'emergency freeze'}).`,
+        );
+        return this.buildReceipt(
+          receiptId,
+          envelope,
+          'REJECTED_FROZEN_TENANT',
+          'NO_CHANGE',
+          executedAt,
+        );
+      }
+    }
+
+    // 4. Signature verification against the key that signed it
     const { publicKey } = await this.signer.publicKey();
     const signatureValid = await this.signer.verify(
       this.signingPayload(envelope, executionMode),
@@ -207,6 +241,9 @@ export class SignedCommandBrokerService {
         executedAt,
       );
     }
+
+    // Record consumed nonce only after full validation passes
+    this.consumedNonces.add(envelope.nonce);
 
     // 4. Successful execution & rollback compensation generation
     const rollbackReceiptId = `rb-rcpt-${crypto.randomUUID()}`;

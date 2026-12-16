@@ -11,6 +11,7 @@ import { ConnectorContext } from '../../core/connector-context';
 import { ConnectorRegistry } from '../../core/connector-registry';
 import { OktaNormalizerService } from './okta.normalizer';
 import { OktaEventPayload } from './okta.types';
+import { assertSafeConnectorEgressUrl } from '../../security/ssrf-guard';
 
 @Injectable()
 export class OktaProvider implements SecurityConnector, OnModuleInit {
@@ -43,6 +44,8 @@ export class OktaProvider implements SecurityConnector, OnModuleInit {
       };
     }
 
+    assertSafeConnectorEgressUrl(input.orgUrl);
+
     return {
       status: 'CONNECTED',
       connectedAt: new Date().toISOString(),
@@ -51,6 +54,14 @@ export class OktaProvider implements SecurityConnector, OnModuleInit {
   }
 
   async testConnection(context: ConnectorContext): Promise<HealthResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      return {
+        status: 'UNVERIFIED',
+        lastCheckedAt: new Date().toISOString(),
+        latencyMs: 0,
+        reason: 'Live Okta API probe not configured (E02 fail-closed).',
+      };
+    }
     return {
       status: 'HEALTHY',
       lastCheckedAt: new Date().toISOString(),
@@ -83,6 +94,13 @@ export class OktaProvider implements SecurityConnector, OnModuleInit {
   }
 
   async getPermissions(context: ConnectorContext): Promise<PermissionResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      return {
+        granted: [],
+        missing: ['okta.logs.read', 'okta.users.read', 'okta.events.read'],
+        verified: false,
+      };
+    }
     return {
       granted: ['okta.logs.read', 'okta.users.read', 'okta.events.read'],
       missing: [],

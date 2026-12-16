@@ -335,7 +335,11 @@ export default function ContinuousCompliancePage() {
             <span className="text-3xl font-black text-emerald-400 font-mono tracking-tight">{driftState.score.toFixed(1)}%</span>
             <span className="text-[10px] text-emerald-400 font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">TARGET &gt;= 95%</span>
           </div>
-          <div className="text-[11px] text-slate-400 font-mono">Zero non-compliant controls detected</div>
+          <div className="text-[11px] text-slate-400 font-mono">
+            {driftState.score > 0
+              ? "Derived from connected tenant control evaluations (mapping, not certification)"
+              : "Awaiting live tenant control evaluation telemetry"}
+          </div>
         </Card>
 
         <Card variant="cyber" className="p-5 space-y-2 bg-gradient-to-b from-raised to-canvas">
@@ -349,7 +353,7 @@ export default function ContinuousCompliancePage() {
             <span className="text-2xl font-black text-cyan-400 font-mono">{driftState.driftStatus}</span>
             <Badge variant="pass" className="text-[10px]">ACTIVE</Badge>
           </div>
-          <div className="text-[11px] text-slate-400 font-mono">Sub-second telemetry evaluation</div>
+          <div className="text-[11px] text-slate-400 font-mono">Continuous evidence freshness check</div>
         </Card>
 
         <Card variant="cyber" className="p-5 space-y-2 bg-gradient-to-b from-raised to-canvas">
@@ -365,7 +369,11 @@ export default function ContinuousCompliancePage() {
             </span>
             <span className="text-xs text-slate-400 font-mono">Pending Remediation</span>
           </div>
-          <div className="text-[11px] text-slate-400 font-mono">0 critical breach risks</div>
+          <div className="text-[11px] text-slate-400 font-mono">
+            {driftState.slaAlarms.length > 0
+              ? `${driftState.slaAlarms.length} alarm(s) requiring review`
+              : "No active SLA alarms reported"}
+          </div>
         </Card>
 
         <Card variant="cyber" className="p-5 space-y-2 bg-gradient-to-b from-raised to-canvas">
@@ -376,10 +384,10 @@ export default function ContinuousCompliancePage() {
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-purple-400 font-mono">DORA + NIS2</span>
-            <Badge variant="neutral" className="text-[10px]">ADR-08</Badge>
+            <span className="text-2xl font-black text-purple-400 font-mono">SOC 2 + ISO 27001</span>
+            <Badge variant="neutral" className="text-[10px]">BASELINE</Badge>
           </div>
-          <div className="text-[11px] text-slate-400 font-mono">Financial &amp; Essential Entities</div>
+          <div className="text-[11px] text-slate-400 font-mono">DORA / NIS2 / PCI deferred unless enabled</div>
         </Card>
       </div>
 

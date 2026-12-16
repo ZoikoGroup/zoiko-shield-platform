@@ -364,11 +364,11 @@ export default function TeamPage() {
                     {inv.status}
                   </Badge>
 
-                  {inv.status === "PENDING" && (
+                  {inv.status === "PENDING" && inv.token && (
                     <Button
                       size="sm"
                       variant="cyan"
-                      isLoading={acceptingToken === inv.token}
+                      isLoading={acceptingToken === (inv.token || inv.id)}
                       onClick={() => handleAcceptInviteAsInvitee(inv)}
                     >
                       <UserCheck className="w-3.5 h-3.5" />

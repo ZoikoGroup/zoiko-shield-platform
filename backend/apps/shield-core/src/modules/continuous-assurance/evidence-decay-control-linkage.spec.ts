@@ -60,7 +60,7 @@ describe('Evidence Decay to Control Degradation Linkage & Auditor Export Disclos
       });
 
       expect(result.state).toBe('STALE');
-      expect(result.complianceScore).toBe(50);
+      expect(result.complianceScore).toBe(0);
       expect(result.rationale).toContain(
         'Evidence records are 96 hours old (threshold: 72h)',
       );

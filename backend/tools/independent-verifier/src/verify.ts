@@ -36,8 +36,13 @@ export function verifyPackageDirectory(dirPath: string): VerificationResult {
 
   // declaredEvidenceDigestsConsistent: every evidenceIndex entry has a well-formed hash and
   // the manifestCoreHash the anchor committed to matches what's recomputable from ManifestCore
-  // (everything except proofEnvelope/auditPackageApproval).
-  const { proofEnvelope, auditPackageApproval, ...manifestCoreOnly } = manifest as any;
+  // (everything except proofEnvelope/auditPackageApproval/packageClaim added after freeze).
+  const {
+    proofEnvelope,
+    auditPackageApproval,
+    packageClaim: _packageClaim,
+    ...manifestCoreOnly
+  } = manifest as any;
   const { contentHash: recomputedCoreHash } = hashCanonicalJson(manifestCoreOnly);
   const evidenceHashesWellFormed = (manifest.evidenceIndex ?? []).every((e) => /^[0-9a-f]{64}$/.test(e.contentHash));
   const declaredEvidenceDigestsConsistent =
@@ -69,9 +74,19 @@ export function verifyPackageDirectory(dirPath: string): VerificationResult {
     merkleProofValid = false;
   }
 
+  // Phase 6: Reject revoked signing keys and verify cryptographic signature
+  const signingKeyStatus = (proofEnvelope?.signingKey as any)?.status;
+  const signingKeyRevoked =
+    typeof signingKeyStatus === 'string' &&
+    signingKeyStatus.toUpperCase() === 'REVOKED';
   const signatureValid =
-    treeProfileSupported && proofEnvelope
-      ? verifyCheckpointSignature(proofEnvelope.merkleRoot, proofEnvelope.signature, proofEnvelope.signingKey.publicKey, proofEnvelope.signingKey.algorithm)
+    treeProfileSupported && proofEnvelope && !signingKeyRevoked
+      ? verifyCheckpointSignature(
+          proofEnvelope.merkleRoot,
+          proofEnvelope.signature,
+          proofEnvelope.signingKey.publicKey,
+          proofEnvelope.signingKey.algorithm,
+        )
       : false;
 
   const witnessReceipts = proofEnvelope?.witnessReceipts ?? [];
@@ -79,7 +94,7 @@ export function verifyPackageDirectory(dirPath: string): VerificationResult {
   const witnessAssuranceState = computeWitnessAssuranceState(witnessReceipts);
 
   // artifactBytesVerification — only VERIFIED if raw evidence bytes were actually included
-  // and re-hashed; never implies bytes were checked when they weren't provided.
+  // and EVERY declared evidence entry is present on disk and matches its hash (never skip missing files!).
   const evidenceDir = join(dirPath, 'evidence');
   let artifactBytesVerification: VerificationResult['artifactBytesVerification'] = 'NOT_PROVIDED';
   if (existsSync(evidenceDir)) {
@@ -88,7 +103,10 @@ export function verifyPackageDirectory(dirPath: string): VerificationResult {
       let allMatch = true;
       for (const entry of manifest.evidenceIndex ?? []) {
         const filePath = join(evidenceDir, `${entry.evidenceId}.json`);
-        if (!existsSync(filePath)) continue;
+        if (!existsSync(filePath)) {
+          allMatch = false;
+          continue;
+        }
         const bytes = readFileSync(filePath);
         const recomputed = sha256Hex(bytes);
         if (recomputed !== entry.contentHash) allMatch = false;

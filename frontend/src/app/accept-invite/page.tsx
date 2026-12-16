@@ -60,6 +60,9 @@ function AcceptInviteInner() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successRedirect, setSuccessRedirect] = useState<string | null>(null);
+  const inviteType = searchParams.get("type");
+  const isMemberInvite = inviteType === "member";
+  const [memberAccepted, setMemberAccepted] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -68,11 +71,21 @@ function AcceptInviteInner() {
       return;
     }
 
+    if (isMemberInvite) {
+      setIsLoading(false);
+      return;
+    }
+
     const fetchInvitation = async () => {
       setIsLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/v1/auth/owner-invitations/${encodeURIComponent(token)}`);
+        // R02: Send token in POST body rather than URL path to prevent log/referrer leakage
+        const res = await fetch("/api/v1/auth/owner-invitations/inspect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           throw new Error(errData.message || `Failed to load invitation (HTTP ${res.status})`);
@@ -90,7 +103,35 @@ function AcceptInviteInner() {
     };
 
     fetchInvitation();
-  }, [token]);
+  }, [token, isMemberInvite]);
+
+  const handleAcceptMemberInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/v1/invitations/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(
+          errData.message ||
+            (res.status === 401
+              ? "Please sign in with the invited email address before accepting this team invitation."
+              : `Failed to accept member invitation (HTTP ${res.status})`),
+        );
+      }
+      setMemberAccepted(true);
+      router.push("/customer/dashboard");
+    } catch (err: any) {
+      setError(err.message || "Failed to accept tenant member invitation.");
+      setIsSubmitting(false);
+    }
+  };
 
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,10 +148,12 @@ function AcceptInviteInner() {
     setIsSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/auth/owner-invitations/${encodeURIComponent(token)}/start`, {
+      // R02: Send token in POST body rather than URL path
+      const res = await fetch("/api/v1/auth/owner-invitations/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          token,
           identityProviderId: selectedIdp || (invitation.identityProviders[0]?.id ?? ""),
           accessDisclosureVersion: invitation.accessDisclosure.version,
           accessDisclosureAccepted: true,
@@ -143,6 +186,40 @@ function AcceptInviteInner() {
           title="Verifying Sovereign Owner Token..."
           message="Inspecting cryptographic invitation token, tenant cryptographic boundary, and policy disclosure version."
         />
+      </div>
+    );
+  }
+
+  if (isMemberInvite) {
+    return (
+      <div className="max-w-xl mx-auto py-12 px-4">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-8 space-y-6">
+          <div className="space-y-2">
+            <h1 className="text-xl font-semibold text-white">Accept Team Membership Invitation</h1>
+            <p className="text-sm text-slate-400">
+              Confirm your single-use team invitation below. You must be signed in as the invited email principal.
+            </p>
+          </div>
+          {error && (
+            <div role="alert" className="rounded-xl border border-rose-800/60 bg-rose-950/40 p-3 text-xs text-rose-200">
+              {error}
+            </div>
+          )}
+          {memberAccepted && (
+            <div className="rounded-xl border border-emerald-800/60 bg-emerald-950/40 p-3 text-xs text-emerald-200">
+              Invitation accepted. Redirecting to your workspace...
+            </div>
+          )}
+          <form onSubmit={handleAcceptMemberInvite} className="space-y-4">
+            <button
+              type="submit"
+              disabled={isSubmitting || !token}
+              className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-sm font-medium transition-colors"
+            >
+              {isSubmitting ? "Accepting Invitation..." : "Accept Team Invitation"}
+            </button>
+          </form>
+        </div>
       </div>
     );
   }

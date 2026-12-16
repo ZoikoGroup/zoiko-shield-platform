@@ -265,7 +265,8 @@ export class TenantVectorStoreService {
     }
 
     return {
-      totalDocuments: this.storage.size,
+      // E01: Never leak cross-tenant global document count
+      totalDocuments: tenantDocs,
       tenantDocuments: tenantDocs,
       namespaces: Array.from(namespaces),
     };

@@ -37,7 +37,14 @@ export function computeOverallResult(r: Omit<VerificationResult, 'overallResult'
   }
 
   const structuralChecksPassed =
-    r.manifestValid && r.declaredEvidenceDigestsConsistent && r.ledgerValid && r.checkpointValid && r.merkleProofValid && r.signatureValid && r.approvalBindingValid;
+    r.manifestValid &&
+    r.declaredEvidenceDigestsConsistent &&
+    r.ledgerValid &&
+    r.checkpointValid &&
+    r.merkleProofValid &&
+    r.signatureValid &&
+    r.witnessesValid &&
+    r.approvalBindingValid;
 
   if (!structuralChecksPassed || r.artifactBytesVerification === 'FAILED') {
     notes.push('One or more structural/cryptographic checks failed — see individual fields');

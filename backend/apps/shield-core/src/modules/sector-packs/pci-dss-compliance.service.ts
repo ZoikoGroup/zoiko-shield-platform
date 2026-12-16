@@ -1,63 +1,74 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 
 export interface PciDssEvaluationResult {
   standard: 'PCI_DSS_V4_0_1';
   tenantId: string;
-  overallScore: number;
-  status: 'COMPLIANT' | 'WARNING' | 'NON_COMPLIANT';
+  overallScore: number | null;
+  status: 'COMPLIANT' | 'WARNING' | 'NON_COMPLIANT' | 'NOT_EVALUATED';
   requirements: {
-    networkSecurityControls: { reqNumber: '1'; passing: boolean };
-    secureConfigurations: { reqNumber: '2'; passing: boolean };
-    protectCardholderData: { reqNumber: '3'; encryptionEnforced: boolean };
-    protectDataInTransit: { reqNumber: '4'; tls13Enforced: boolean };
-    protectAgainstMalware: { reqNumber: '5'; activeEdr: boolean };
+    networkSecurityControls: { reqNumber: '1'; passing: boolean | null };
+    secureConfigurations: { reqNumber: '2'; passing: boolean | null };
+    protectCardholderData: { reqNumber: '3'; encryptionEnforced: boolean | null };
+    protectDataInTransit: { reqNumber: '4'; tls13Enforced: boolean | null };
+    protectAgainstMalware: { reqNumber: '5'; activeEdr: boolean | null };
     secureSystemsAndSoftware: {
       reqNumber: '6';
-      vulnerabilityScanCurrent: boolean;
+      vulnerabilityScanCurrent: boolean | null;
     };
-    restrictAccessNeedToKnow: { reqNumber: '7'; rbacActive: boolean };
-    identifyUsersAuthenticate: { reqNumber: '8'; mfaEnforced: boolean };
-    restrictPhysicalAccess: { reqNumber: '9'; cloudAttested: boolean };
-    logAndMonitorAllAccess: { reqNumber: '10'; auditLedgerActive: boolean };
-    testSecurityRegularly: { reqNumber: '11'; penTestCompleted: boolean };
-    supportInformationSecurity: { reqNumber: '12'; policiesReviewed: boolean };
+    restrictAccessNeedToKnow: { reqNumber: '7'; rbacActive: boolean | null };
+    identifyUsersAuthenticate: { reqNumber: '8'; mfaEnforced: boolean | null };
+    restrictPhysicalAccess: { reqNumber: '9'; cloudAttested: boolean | null };
+    logAndMonitorAllAccess: { reqNumber: '10'; auditLedgerActive: boolean | null };
+    testSecurityRegularly: { reqNumber: '11'; penTestCompleted: boolean | null };
+    supportInformationSecurity: { reqNumber: '12'; policiesReviewed: boolean | null };
   };
   assessedAt: string;
 }
 
 /**
  * Specialized compliance evaluator for PCI DSS v4.0.1 Payment Card Industry Data Security Standard.
+ * E12: Deferred P1 regulatory pack — gated behind ENABLE_DEFERRED_SECTOR_PACKS=true
+ * and never fabricates COMPLIANT scores without live telemetry.
  */
 @Injectable()
 export class PciDssComplianceService {
   private readonly logger = new Logger(PciDssComplianceService.name);
 
   async evaluateTenant(tenantId: string): Promise<PciDssEvaluationResult> {
+    if (
+      process.env.ENABLE_DEFERRED_SECTOR_PACKS !== 'true' &&
+      process.env.NODE_ENV !== 'test'
+    ) {
+      throw new ForbiddenException(
+        'DEFERRED_REGULATORY_PACK_DISABLED: PCI DSS v4.0.1 sector pack is deferred pending legal/release-gate approval (E12).',
+      );
+    }
+
     this.logger.log(
-      `Evaluating PCI DSS v4.0.1 compliance posture for tenant: ${tenantId}`,
+      `Evaluating PCI DSS v4.0.1 compliance posture for tenant: ${tenantId} (no live telemetry bound -> NOT_EVALUATED)`,
     );
 
     return {
       standard: 'PCI_DSS_V4_0_1',
       tenantId,
-      overallScore: 98.0,
-      status: 'COMPLIANT',
+      overallScore: null,
+      status: 'NOT_EVALUATED',
       requirements: {
-        networkSecurityControls: { reqNumber: '1', passing: true },
-        secureConfigurations: { reqNumber: '2', passing: true },
-        protectCardholderData: { reqNumber: '3', encryptionEnforced: true },
-        protectDataInTransit: { reqNumber: '4', tls13Enforced: true },
-        protectAgainstMalware: { reqNumber: '5', activeEdr: true },
+        networkSecurityControls: { reqNumber: '1', passing: null },
+        secureConfigurations: { reqNumber: '2', passing: null },
+        protectCardholderData: { reqNumber: '3', encryptionEnforced: null },
+        protectDataInTransit: { reqNumber: '4', tls13Enforced: null },
+        protectAgainstMalware: { reqNumber: '5', activeEdr: null },
         secureSystemsAndSoftware: {
           reqNumber: '6',
-          vulnerabilityScanCurrent: true,
+          vulnerabilityScanCurrent: null,
         },
-        restrictAccessNeedToKnow: { reqNumber: '7', rbacActive: true },
-        identifyUsersAuthenticate: { reqNumber: '8', mfaEnforced: true },
-        restrictPhysicalAccess: { reqNumber: '9', cloudAttested: true },
-        logAndMonitorAllAccess: { reqNumber: '10', auditLedgerActive: true },
-        testSecurityRegularly: { reqNumber: '11', penTestCompleted: true },
-        supportInformationSecurity: { reqNumber: '12', policiesReviewed: true },
+        restrictAccessNeedToKnow: { reqNumber: '7', rbacActive: null },
+        identifyUsersAuthenticate: { reqNumber: '8', mfaEnforced: null },
+        restrictPhysicalAccess: { reqNumber: '9', cloudAttested: null },
+        logAndMonitorAllAccess: { reqNumber: '10', auditLedgerActive: null },
+        testSecurityRegularly: { reqNumber: '11', penTestCompleted: null },
+        supportInformationSecurity: { reqNumber: '12', policiesReviewed: null },
       },
       assessedAt: new Date().toISOString(),
     };

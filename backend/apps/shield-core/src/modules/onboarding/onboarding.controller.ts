@@ -1,4 +1,11 @@
-import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Headers,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { OnboardingService } from './onboarding.service';
 import { OnboardTenantDto } from './dto/onboard-tenant.dto';
@@ -20,10 +27,16 @@ export class OnboardingController {
     @Body() dto: OnboardTenantDto,
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.onboardingService.onboard(dto, user.id, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    return this.onboardingService.onboard(
+      dto,
+      user.id,
+      {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
+      idempotencyKey,
+    );
   }
 }

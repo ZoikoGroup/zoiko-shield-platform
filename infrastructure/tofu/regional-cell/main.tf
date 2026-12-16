@@ -161,6 +161,7 @@ resource "google_storage_bucket" "evidence_vault" {
   force_destroy = false
 
   uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
 
   # Per-object retention, which is what the application sets and what S3's
   # COMPLIANCE mode maps to on Cloud Storage. It can ONLY be enabled when the

@@ -30,6 +30,8 @@ export interface GatewayRequestContext {
   actorId: string;
   caseId?: string;
   authorizationDecisionId: string;
+  /** E09: Explicit sandboxed simulation receipt ID required for AR-3 tier. */
+  simulationReceiptId?: string;
   correlationId: string;
   traceId: string;
 }
@@ -128,6 +130,9 @@ export class AiGatewayService {
       context.purpose,
     );
 
+    let safePurpose = redactedPurpose;
+    let safeContext = redactedContext;
+
     if (this.promptGuardrail) {
       const purposeCheck =
         this.promptGuardrail.inspectAndSanitize(redactedPurpose);
@@ -142,6 +147,9 @@ export class AiGatewayService {
           `Request blocked by Model Armor prompt injection guardrail: [${threats.join(', ')}]`,
         );
       }
+      // E09: Preserve prompt-guardrail redactions rather than discarding them
+      safePurpose = purposeCheck.redactedText;
+      safeContext = contextCheck.redactedText;
     }
 
     await this.kafkaProducer.publishEvent(
@@ -155,8 +163,8 @@ export class AiGatewayService {
     const outputSchema = JSON.parse(prompt.output_schema || '{}');
     const invocationResult = await provider.invoke({
       systemPrompt: prompt.system_prompt_ref,
-      userInput: redactedPurpose,
-      retrievalContext: redactedContext,
+      userInput: safePurpose,
+      retrievalContext: safeContext,
       outputSchema,
     });
 
@@ -199,7 +207,9 @@ export class AiGatewayService {
       modelConfidence: invocationResult.confidence,
     });
 
-    // E09: Enforce GroundingGateGuard on gateway outputs when wired
+    // E09: Enforce GroundingGateGuard on gateway outputs when wired.
+    // AR-3 strictly requires an explicit simulationReceiptId (never conflated
+    // with authorizationDecisionId).
     if (this.groundingGate) {
       const groundingCheck = this.groundingGate.evaluateGrounding({
         riskTier:
@@ -211,7 +221,7 @@ export class AiGatewayService {
         groundingScore: invocationResult.confidence,
         citedSourceRefs: invocationResult.citedSourceRefs,
         allowedSourceRefs: sourceRefs,
-        hasSimulationReceipt: Boolean(context.authorizationDecisionId),
+        hasSimulationReceipt: Boolean(context.simulationReceiptId),
       });
       if (!groundingCheck.passed) {
         throw new PolicyDeniedException(

@@ -9,7 +9,15 @@ export type ControlState =
   | 'STALE'
   | 'UNKNOWN'
   | 'FAILED'
-  | 'NOT_APPLICABLE';
+  | 'NOT_APPLICABLE'
+  | 'APPROVED_EXCEPTION';
+
+export interface CoreControlException {
+  exceptionId: string;
+  approvedBy: string;
+  expiresAt: string;
+  rationale: string;
+}
 
 export interface CoreControlEvaluationInput {
   tenantId: string;
@@ -29,6 +37,8 @@ export interface CoreControlEvaluationInput {
   evidenceDigests: string[];
   /** E11: Optional signed rationale when a control is not applicable to the tenant's scope. */
   notApplicableRationale?: string;
+  /** E11: Optional approved exception with explicit expiry; expired exceptions never pass. */
+  exception?: CoreControlException;
   observedMetrics: {
     mfaEnforcedPercent?: number;
     unpatchedCriticalVulns?: number;
@@ -36,6 +46,8 @@ export interface CoreControlEvaluationInput {
     tlsVersionSupported?: string;
     evidenceAgeHours?: number;
     changeApprovalRecorded?: boolean;
+    monitoringActive?: boolean;
+    boundaryControlsVerified?: boolean;
   };
 }
 
@@ -94,15 +106,46 @@ export class CoreAssuranceEvaluatorService {
       );
     }
 
+    // E11: Approved exception handling — active unexpired exception is distinct
+    // from COMPLETE; expired exception fails closed and cannot suppress a failure.
+    if (input.exception) {
+      const expiresAtMs = Date.parse(input.exception.expiresAt);
+      if (
+        !Number.isNaN(expiresAtMs) &&
+        expiresAtMs > Date.now() &&
+        input.exception.approvedBy?.trim()
+      ) {
+        return this.buildResult(
+          evaluationId,
+          input,
+          'APPROVED_EXCEPTION',
+          0,
+          `Approved exception '${input.exception.exceptionId}' by ${input.exception.approvedBy} valid until ${input.exception.expiresAt}: ${input.exception.rationale}`,
+          evaluatedAt,
+        );
+      }
+      return this.buildResult(
+        evaluationId,
+        input,
+        'FAILED',
+        0,
+        `Exception '${input.exception.exceptionId}' is expired or invalid (expiresAt: ${input.exception.expiresAt}). Control re-opened as FAILED.`,
+        evaluatedAt,
+      );
+    }
+
     // Freshness check: if evidence is older than 72 hours, state becomes STALE
-    const evidenceAge = input.observedMetrics.evidenceAgeHours ?? 2;
-    if (evidenceAge > 72) {
+    // with score 0 (never an unconditional PASS).
+    if (
+      typeof input.observedMetrics.evidenceAgeHours === 'number' &&
+      input.observedMetrics.evidenceAgeHours > 72
+    ) {
       return this.buildResult(
         evaluationId,
         input,
         'STALE',
-        50,
-        `Evidence records are ${evidenceAge} hours old (threshold: 72h). Control evaluation marked STALE.`,
+        0,
+        `Evidence records are ${input.observedMetrics.evidenceAgeHours} hours old (threshold: 72h). Control evaluation marked STALE.`,
         evaluatedAt,
       );
     }
@@ -118,15 +161,20 @@ export class CoreAssuranceEvaluatorService {
       );
     }
 
-    let state: ControlState = 'COMPLETE';
-    let complianceScore = 100;
+    let state: ControlState = 'UNKNOWN';
+    let complianceScore = 0;
     let rationale = '';
 
     switch (input.controlId) {
       case 'SOC2-CC6.1-LOGICAL-ACCESS':
       case 'ISO27001-A5.15-ACCESS-CONTROL': {
-        const mfa = input.observedMetrics.mfaEnforcedPercent ?? 100;
-        if (mfa < 90) {
+        const mfa = input.observedMetrics.mfaEnforcedPercent;
+        if (typeof mfa !== 'number') {
+          state = 'UNKNOWN';
+          complianceScore = 0;
+          rationale =
+            'MFA enforcement telemetry metric is missing; cannot issue an unconditional PASS.';
+        } else if (mfa < 90) {
           state = 'FAILED';
           complianceScore = mfa;
           rationale = `MFA enforcement at ${mfa}% is below the mandatory 90% threshold for privileged access.`;
@@ -144,8 +192,13 @@ export class CoreAssuranceEvaluatorService {
       }
 
       case 'SOC2-CC7.1-VULNERABILITY-MGMT': {
-        const unpatched = input.observedMetrics.unpatchedCriticalVulns ?? 0;
-        if (unpatched > 0) {
+        const unpatched = input.observedMetrics.unpatchedCriticalVulns;
+        if (typeof unpatched !== 'number') {
+          state = 'UNKNOWN';
+          complianceScore = 0;
+          rationale =
+            'Vulnerability scan telemetry metric is missing; cannot issue an unconditional PASS.';
+        } else if (unpatched > 0) {
           state = 'FAILED';
           complianceScore = Math.max(0, 100 - unpatched * 25);
           rationale = `${unpatched} critical vulnerabilities remain unpatched outside the SLA remediation window.`;
@@ -153,23 +206,41 @@ export class CoreAssuranceEvaluatorService {
           state = 'COMPLETE';
           complianceScore = 100;
           rationale =
-            'Zero unpatched critical vulnerabilities detected across certified vulnerability feeds (Snyk/Qualys).';
+            'Zero unpatched critical vulnerabilities detected across connected vulnerability feeds.';
         }
         break;
       }
 
       case 'SOC2-CC7.2-INCIDENT-MONITORING':
       case 'ISO27001-A8.16-MONITORING': {
-        state = 'COMPLETE';
-        complianceScore = 98;
-        rationale =
-          'Tier-A real-time detection rules active with continuous Kafka telemetry correlation.';
+        const monitoringActive = input.observedMetrics.monitoringActive;
+        if (typeof monitoringActive !== 'boolean') {
+          state = 'UNKNOWN';
+          complianceScore = 0;
+          rationale =
+            'Incident monitoring telemetry status is missing; cannot issue an unconditional PASS.';
+        } else if (!monitoringActive) {
+          state = 'FAILED';
+          complianceScore = 0;
+          rationale =
+            'Continuous detection monitoring reported inactive or degraded.';
+        } else {
+          state = 'COMPLETE';
+          complianceScore = 100;
+          rationale =
+            'Real-time detection rules verified active with continuous telemetry correlation.';
+        }
         break;
       }
 
       case 'SOC2-CC7.3-CHANGE-CONTROL': {
-        const approved = input.observedMetrics.changeApprovalRecorded ?? true;
-        if (!approved) {
+        const approved = input.observedMetrics.changeApprovalRecorded;
+        if (typeof approved !== 'boolean') {
+          state = 'UNKNOWN';
+          complianceScore = 0;
+          rationale =
+            'Change-approval telemetry evidence is missing; cannot issue an unconditional PASS.';
+        } else if (!approved) {
           state = 'FAILED';
           complianceScore = 20;
           rationale =
@@ -184,8 +255,13 @@ export class CoreAssuranceEvaluatorService {
       }
 
       case 'ISO27001-A8.15-LOGGING': {
-        const days = input.observedMetrics.auditLogRetentionDays ?? 365;
-        if (days < 90) {
+        const days = input.observedMetrics.auditLogRetentionDays;
+        if (typeof days !== 'number') {
+          state = 'UNKNOWN';
+          complianceScore = 0;
+          rationale =
+            'Audit log retention telemetry metric is missing; cannot issue an unconditional PASS.';
+        } else if (days < 90) {
           state = 'FAILED';
           complianceScore = 30;
           rationale = `Audit log retention policy of ${days} days is below the 90-day minimum requirement.`;
@@ -199,30 +275,48 @@ export class CoreAssuranceEvaluatorService {
 
       case 'ISO27001-A8.20-NETWORK-SECURITY':
       case 'SOC2-CC6.6-BOUNDARY-PROTECTION': {
-        state = 'COMPLETE';
-        complianceScore = 95;
-        rationale =
-          'Microsegmentation and egress firewall rules active with zero direct internet access from shield-core.';
+        const boundaryVerified = input.observedMetrics.boundaryControlsVerified;
+        if (typeof boundaryVerified !== 'boolean') {
+          state = 'UNKNOWN';
+          complianceScore = 0;
+          rationale =
+            'Network boundary verification telemetry is missing; cannot issue an unconditional PASS.';
+        } else if (!boundaryVerified) {
+          state = 'FAILED';
+          complianceScore = 0;
+          rationale =
+            'Network boundary segmentation verification failed.';
+        } else {
+          state = 'COMPLETE';
+          complianceScore = 100;
+          rationale =
+            'Network segmentation and egress firewall rules verified active.';
+        }
         break;
       }
 
       case 'ISO27001-A8.24-CRYPTOGRAPHY': {
-        const tls = input.observedMetrics.tlsVersionSupported ?? 'TLS_1.3';
-        if (tls === 'TLS_1.0' || tls === 'TLS_1.1') {
+        const tls = input.observedMetrics.tlsVersionSupported;
+        if (!tls) {
+          state = 'UNKNOWN';
+          complianceScore = 0;
+          rationale =
+            'TLS/cryptography telemetry evidence is missing; cannot issue an unconditional PASS.';
+        } else if (tls === 'TLS_1.0' || tls === 'TLS_1.1') {
           state = 'FAILED';
           complianceScore = 0;
           rationale = `Insecure protocol '${tls}' detected in ingress gateway configuration.`;
         } else {
           state = 'COMPLETE';
           complianceScore = 100;
-          rationale = `Modern cryptographic baseline '${tls}' verified with post-quantum ML-DSA-65 (FIPS 204) and Merkle signing.`;
+          rationale = `Modern cryptographic baseline '${tls}' verified with signed evidence integrity.`;
         }
         break;
       }
 
       default:
         state = 'UNKNOWN';
-        complianceScore = 50;
+        complianceScore = 0;
         rationale = `Evaluation logic for control '${input.controlId}' is not implemented.`;
     }
 

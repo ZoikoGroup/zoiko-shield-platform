@@ -17,13 +17,15 @@ describe('SlackChannelService', () => {
     expect(service.channelType).toBe('SLACK');
   });
 
-  it('should return delivered true when sending notification', async () => {
+  it('should fail closed with SLACK_NOT_CONFIGURED when webhook URL is unset (R08)', async () => {
+    delete process.env.SLACK_NOTIFICATION_WEBHOOK_URL;
     const res = await service.send({
       recipientPrincipalId: 'p-1',
       subject: 'Critical Alert',
       body: 'Suspicious login detected',
     });
 
-    expect(res.delivered).toBe(true);
+    expect(res.delivered).toBe(false);
+    expect(res.errorCode).toBe('SLACK_NOT_CONFIGURED');
   });
 });

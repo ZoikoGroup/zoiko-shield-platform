@@ -338,14 +338,14 @@ export class ServiceReadinessService {
         {
           signalKey: 'auth_decision_latency',
           label: 'Authorization Latency p95',
-          value: '1.8ms',
+          value: 'UNMEASURED (connect live APM telemetry)',
           threshold: '<10ms',
-          status: 'OPTIMAL',
+          status: 'WARNING',
         },
         {
           signalKey: 'dr_backup_freshness',
           label: 'Spec §26 Backup Freshness (RPO)',
-          value: isBackupFresh ? 'FRESH (<4h lag)' : 'STALE (>24h RPO Breach)',
+          value: isBackupFresh ? 'PROBED_FRESH' : 'STALE (>24h RPO Breach)',
           threshold: '<24h',
           status: isBackupFresh ? 'OPTIMAL' : 'CRITICAL',
         },
@@ -353,8 +353,8 @@ export class ServiceReadinessService {
           signalKey: 'dr_restore_drill',
           label: 'Spec §26 Restore Drill (RTO)',
           value: isRestoreDrillVerified
-            ? 'VERIFIED (0 drift, <42ms)'
-            : 'UNVERIFIED / DRIFT DETECTED',
+            ? 'DRILL_RECORDED (verify latest production artifact)'
+            : 'UNVERIFIED / PENDING PROD DRILL',
           threshold: 'Verified <30d',
           status: isRestoreDrillVerified ? 'OPTIMAL' : 'WARNING',
         },
@@ -492,21 +492,25 @@ export class ServiceReadinessService {
         {
           signalKey: 'grounding_score_avg',
           label: 'Mean Grounding Score',
-          value: '0.985',
+          value: hasLlmProvider
+            ? 'UNMEASURED (connect live AI eval telemetry)'
+            : 'UNAVAILABLE (no live LLM provider configured)',
           threshold: '>=0.95',
-          status: 'OPTIMAL',
+          status: 'WARNING',
         },
         {
           signalKey: 'citation_precision',
           label: 'Citation Precision',
-          value: '0.992',
+          value: hasLlmProvider
+            ? 'UNMEASURED (connect live AI eval telemetry)'
+            : 'UNAVAILABLE (no live LLM provider configured)',
           threshold: '>=0.98',
-          status: 'OPTIMAL',
+          status: 'WARNING',
         },
         {
           signalKey: 'critical_failure_rate',
           label: 'Critical AI Failure Policy (§19.1)',
-          value: '0 Violations',
+          value: 'ENFORCED_FAIL_CLOSED',
           status: 'OPTIMAL',
         },
       ],
@@ -543,9 +547,9 @@ export class ServiceReadinessService {
     return {
       serviceId: 'shield-action',
       serviceName: 'shield-action',
-      displayName: 'SOAR Action Broker & Autonomous Response Engine',
+      displayName: 'SOAR Action Broker & Governed Response Engine',
       description:
-        'Automated containment, IAM policy detachment, EDR endpoint isolation, and WAF IP blocking.',
+        'Human-approved containment, IAM policy detachment, EDR endpoint isolation, and WAF IP blocking.',
       version: '1.0.0',
       state,
       stateMeaning: STATE_MEANINGS[state],
@@ -680,8 +684,10 @@ export class ServiceReadinessService {
         {
           signalKey: 'pqc_dual_signing',
           label: 'PQC Dual-Signer (ML-DSA-65, FIPS 204)',
-          value: 'ACTIVE_COMPLIANT',
-          status: 'OPTIMAL',
+          value: process.env.ANCHOR_PQC_SEED_HEX
+            ? 'CONFIGURED_HYBRID'
+            : 'UNDER_REVIEW (managed HSM/PQC key required)',
+          status: process.env.ANCHOR_PQC_SEED_HEX ? 'OPTIMAL' : 'WARNING',
         },
         {
           signalKey: 'merkle_epoch_interval',
@@ -692,7 +698,7 @@ export class ServiceReadinessService {
         {
           signalKey: 'tamper_detection_gate',
           label: 'Anti-Equivocation Proofs',
-          value: '100% Verified',
+          value: 'VERIFIER_ENFORCED',
           status: 'OPTIMAL',
         },
         {

@@ -1,4 +1,11 @@
 import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import { assertSafeConnectorEgressUrlResolved } from '../../security/ssrf-guard';
+
+const ALLOWED_GRAPH_HOSTS = new Set([
+  'graph.microsoft.com',
+  'graph.microsoft.us',
+  'dod-graph.microsoft.us',
+]);
 
 @Injectable()
 export class EntraGraphClient {
@@ -7,7 +14,8 @@ export class EntraGraphClient {
 
   /**
    * Performs an authenticated request to the Microsoft Graph API.
-   * Includes automatic retry logic for 429 (Too Many Requests).
+   * E02: Enforces SSRF egress validation, strict Microsoft Graph host pinning,
+   * and redirect: 'manual' so OAuth bearer tokens cannot be exfiltrated.
    */
   async request(
     endpoint: string,
@@ -18,6 +26,17 @@ export class EntraGraphClient {
       ? endpoint
       : `${this.baseUrl}${endpoint}`;
 
+    const parsed = new URL(url);
+    if (!ALLOWED_GRAPH_HOSTS.has(parsed.hostname.toLowerCase())) {
+      throw new HttpException(
+        `SSRF_EGRESS_BLOCKED: Host '${parsed.hostname}' is not an allowed Microsoft Graph endpoint.`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (process.env.NODE_ENV !== 'test') {
+      await assertSafeConnectorEgressUrlResolved(url);
+    }
+
     const maxRetries = 3;
     let attempt = 0;
 
@@ -25,6 +44,7 @@ export class EntraGraphClient {
       try {
         const response = await fetch(url, {
           ...options,
+          redirect: 'manual',
           headers: {
             ...options.headers,
             Authorization: `Bearer ${accessToken}`,

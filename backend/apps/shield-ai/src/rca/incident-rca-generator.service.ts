@@ -53,8 +53,8 @@ export interface IncidentRcaReport {
 }
 
 /**
- * Autonomous AI-Powered Incident Root Cause Analysis (RCA) & Narrative Generator
- * Specification: ZS-AI-SEC-001 §9 (Autonomous SecOps RCA Synthesizer) & §16 (Human Oversight)
+ * Governed AI-Assisted Incident Root Cause Analysis (RCA) & Narrative Generator
+ * Specification: ZS-AI-SEC-001 §9 (Governed SecOps RCA Synthesizer) & §16 (Human Oversight)
  */
 @Injectable()
 export class IncidentRcaGeneratorService {
@@ -153,7 +153,7 @@ export class IncidentRcaGeneratorService {
       : 'ANOMALOUS_INGRESS';
     const rootCauseHypothesis = `Adversary exploited ${initialVector} on ${sortedEvents[0]?.targetResource || 'boundary ingress'}, leveraged compromised credentials for actor '${Array.from(compromisedAccounts).join(', ') || 'service-account'}', and traversed lateral pathways toward critical resources.`;
 
-    const executiveSummary = `ZoikoShield AI RCA Engine analyzed ${input.events.length} multi-vector security events and confirmed a ${input.severity} severity breach. The intrusion originated via ${initialVector} and traversed across ${affectedHosts.size} host(s) and ${isolatedPods.size} pod(s). Zero-trust containment has been synthesized with high confidence.`;
+    const executiveSummary = `ZoikoShield AI RCA Engine analyzed ${input.events.length} security event(s) for a ${input.severity} severity incident hypothesis (human analyst verification required). Observed telemetry originated via ${initialVector} across ${affectedHosts.size} host(s) and ${isolatedPods.size} pod(s). Proposed containment recommendations require explicit policy and human approval before execution.`;
 
     const containmentRecommendations = [
       `Enforce instant OAuth/JWT token revocation for accounts: [${Array.from(compromisedAccounts).join(', ')}]`,

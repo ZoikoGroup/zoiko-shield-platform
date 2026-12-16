@@ -52,11 +52,12 @@ describe('AiSafetyCircuitBreakerService (Multi-Model Resilient Fallback)', () =>
     service.simulateVertexFailure = true;
     service.simulateAzureFailure = true;
 
-    // Trigger 2 failures
+    // Trigger 3 failures (matching failureThreshold = 3 without double-counting)
+    await service.investigateThreat(mockInput);
     await service.investigateThreat(mockInput);
     await service.investigateThreat(mockInput);
 
-    const circuitStatus = service.getCircuitState();
+    const circuitStatus = service.getCircuitState(mockInput.tenantId);
     expect(circuitStatus.state).toBe('OPEN');
   });
 });

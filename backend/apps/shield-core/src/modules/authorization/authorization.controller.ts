@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -157,6 +158,28 @@ export class AuthorizationController {
   @Get('tenants/:tenantId/invitations')
   async listInvitations(@Param('tenantId') tenantId: string) {
     return this.authorizationService.listInvitations(tenantId);
+  }
+
+  /**
+   * R02: Preferred non-URL-path member invitation acceptance route so raw
+   * bearer tokens are never exposed in access logs or URL paths.
+   */
+  @AuthenticationOnlyEndpoint()
+  @Post(['invitations/accept', 'auth/invitations/accept'])
+  acceptInvitationFromBody(
+    @Body('token') bodyToken: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers('x-invitation-token') headerToken?: string,
+  ) {
+    const token = (headerToken || bodyToken || '').trim();
+    if (!token) {
+      throw new BadRequestException('Invitation token is required');
+    }
+    return this.authorizationService.acceptInvitation(
+      token,
+      user.id,
+      user.email,
+    );
   }
 
   @AuthenticationOnlyEndpoint()

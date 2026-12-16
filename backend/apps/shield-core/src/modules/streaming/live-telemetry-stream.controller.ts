@@ -85,16 +85,72 @@ export class LiveTelemetryStreamController {
     ) as Observable<MessageEvent>;
   }
 
+  private assertAuthorizedTargetTenant(
+    req: {
+      user?: {
+        tenantId?: string;
+        role?: string;
+        isSuperAdmin?: boolean;
+        roles?: string[];
+      };
+    },
+    requestedTenantId?: string,
+  ): string {
+    const user = req?.user;
+    const isPlatformSuperAdmin =
+      user?.isSuperAdmin === true ||
+      user?.role === 'SUPER_ADMIN' ||
+      (Array.isArray(user?.roles) && user.roles.includes('SUPER_ADMIN'));
+    const authenticatedTenant = user?.tenantId;
+
+    if (!isPlatformSuperAdmin) {
+      if (!authenticatedTenant) {
+        throw new ForbiddenException(
+          'Authenticated tenant context is required for telemetry broadcast.',
+        );
+      }
+      if (requestedTenantId && requestedTenantId !== authenticatedTenant) {
+        throw new ForbiddenException(
+          'Cross-tenant telemetry event injection denied.',
+        );
+      }
+      return authenticatedTenant;
+    }
+
+    const resolvedTenant = requestedTenantId || authenticatedTenant;
+    if (!resolvedTenant || resolvedTenant === 'default-tenant' || resolvedTenant === 'tenant-default') {
+      throw new BadRequestException(
+        'Explicit valid tenantId is required for telemetry broadcast.',
+      );
+    }
+    return resolvedTenant;
+  }
+
   /**
    * POST /api/v1/streaming/broadcast
    * Internal ingestion gateway for microservices to broadcast real-time events.
    */
   @Post('broadcast')
   @HttpCode(HttpStatus.OK)
-  broadcastEvent(@Body() dto: BroadcastStreamEventDto) {
+  broadcastEvent(
+    @Req()
+    req: {
+      user?: {
+        tenantId?: string;
+        role?: string;
+        isSuperAdmin?: boolean;
+        roles?: string[];
+      };
+    },
+    @Body() dto: BroadcastStreamEventDto,
+  ) {
+    const authorizedTenantId = this.assertAuthorizedTargetTenant(
+      req,
+      dto.tenantId,
+    );
     const published = this.streamService.publishEvent({
       eventType: dto.eventType,
-      tenantId: dto.tenantId,
+      tenantId: authorizedTenantId,
       payload: dto.payload,
     });
 
@@ -107,12 +163,31 @@ export class LiveTelemetryStreamController {
 
   /**
    * POST /api/v1/streaming/simulate
-   * Triggers synthetic real-time event simulation for live demonstrations.
+   * Triggers synthetic real-time event simulation for isolated test/demo environments.
    */
   @Post('simulate')
   @HttpCode(HttpStatus.OK)
-  simulateLiveEvent(@Body() dto: TriggerSimulatedEventDto) {
-    const tenantId = dto.tenantId || 'tenant-commercial-bank';
+  simulateLiveEvent(
+    @Req()
+    req: {
+      user?: {
+        tenantId?: string;
+        role?: string;
+        isSuperAdmin?: boolean;
+        roles?: string[];
+      };
+    },
+    @Body() dto: TriggerSimulatedEventDto,
+  ) {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.ENABLE_DEMO_SIMULATION !== 'true'
+    ) {
+      throw new ForbiddenException(
+        'Synthetic telemetry simulation is disabled in production.',
+      );
+    }
+    const tenantId = this.assertAuthorizedTargetTenant(req, dto.tenantId);
 
     let event;
     switch (dto.eventType) {

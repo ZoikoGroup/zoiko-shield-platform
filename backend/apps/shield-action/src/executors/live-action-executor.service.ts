@@ -1,4 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 import {
   ActionExecutionContext,
@@ -8,6 +14,7 @@ import {
   DualCustodyApprovalRef,
   DualCustodyQuorumService,
 } from '../dual-custody/dual-custody-quorum.service';
+import { FreezeControllerService } from '../freeze-controller/freeze-controller.service';
 import { LiveGcpCloudArmorExecutor } from './live/live-gcp-cloud-armor.executor';
 import { LiveGcpIamExecutor } from './live/live-gcp-iam.executor';
 import { LiveGoogleWorkspaceExecutor } from './live/live-google-workspace.executor';
@@ -52,13 +59,16 @@ export class LiveActionExecutorService {
     private readonly googleWorkspace: LiveGoogleWorkspaceExecutor,
     private readonly crowdstrike: LiveCrowdstrikeExecutor,
     private readonly okta: LiveOktaExecutor,
+    @Optional()
+    private readonly freezeController?: FreezeControllerService,
   ) {}
 
   /**
    * Executes or simulates a SOAR response action against certified infrastructure adapters.
    */
   async executeAction(input: LiveActionInput): Promise<ExecutionReceipt> {
-    const isSim = input.isSimulation ?? false;
+    // E07: Fail-safe default to SIMULATION unless caller explicitly requests live mode.
+    const isSim = input.isSimulation ?? true;
     const commandId = `cmd-${crypto.randomUUID().slice(0, 8)}`;
     const receiptId = `rcpt-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
@@ -75,6 +85,18 @@ export class LiveActionExecutorService {
         throw new Error(
           'BLOCKED_LIVE_EXECUTION_DISABLED: Live R2+ provider execution is disabled by default (ENABLE_LIVE_ACTIONS !== true). Use simulation mode until G1 ratification.',
         );
+      }
+      // E07: Re-check active emergency freeze immediately before live dispatch
+      if (this.freezeController) {
+        const freezeStatus = await this.freezeController.isFrozen({
+          tenantId: input.tenantId,
+          actionType: input.actionType,
+        });
+        if (freezeStatus?.frozen) {
+          throw new ForbiddenException(
+            `BLOCKED_EMERGENCY_FREEZE: Active emergency freeze prevents live action execution for tenant '${input.tenantId}' (${freezeStatus.reason || 'frozen'}).`,
+          );
+        }
       }
       await this.dualCustody.consumeForExecution(
         input.tenantId,
@@ -239,12 +261,9 @@ export class LiveActionExecutorService {
       }
 
       default:
-        observedEffect = {
-          target: input.targetRef,
-          effect: 'Executed generic certified adapter',
-        };
-        rollbackAction = 'COMPENSATE_GENERIC_ACTION';
-        break;
+        throw new BadRequestException(
+          `UNSUPPORTED_ACTION_TYPE: Action '${String(input.actionType)}' has no certified execution adapter.`,
+        );
       }
     } catch (err: any) {
       const msg = String(err?.message || err || '');

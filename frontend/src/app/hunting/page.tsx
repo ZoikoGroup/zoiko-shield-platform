@@ -51,7 +51,7 @@ export default function ThreatHuntingPage() {
           actions={<ActionButton primary onClick={() => setTab(CONSOLE_TAB)}><Play className="w-3.5 h-3.5" /> Start a hunt</ActionButton>}
         />
       }
-      banner={<NoticeBanner tone="cyan" title="Autonomous Threat Hunting Workspace" body="Hypothesis generation, telemetry correlation, and attack path graph generation running over live OCSF events." tag="Active Hunting Fabric" />}
+      banner={<NoticeBanner tone="cyan" title="Governed Threat Hunting Workspace" body="Read-only hypothesis review, telemetry correlation, and attack path inspection over tenant-scoped OCSF events (human review required)." tag="Read-Only Hunting Fabric" />}
       kpis={
         <KpiGrid
           items={[
@@ -115,7 +115,7 @@ export default function ThreatHuntingPage() {
             <Pill tone="blue">AST VERIFIED</Pill>
           </div>
           <div className="p-2.5 rounded bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-300">
-            <div><span className="text-slate-500">AST Predicate:</span> (class_uid == 6003) AND (activity_id == &quot;ForwardRuleCreate&quot;) AND (tenant_id == &quot;tenant_acme_01&quot;)</div>
+            <div><span className="text-slate-500">AST Predicate:</span> (class_uid == 6003) AND (activity_id == &quot;ForwardRuleCreate&quot;) AND (tenant_id == &quot;&lt;authenticated-tenant-id&gt;&quot;)</div>
             <div className="text-[10px] text-emerald-400 mt-1 flex items-center gap-1">
               <Database className="w-3 h-3" /> Tenant partition predicate automatically injected at AST root; cross-tenant joins rejected.
             </div>

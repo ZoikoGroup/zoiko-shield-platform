@@ -150,7 +150,7 @@ export default function NotificationsPage() {
       setError(`Email to ${dispatchRecipient} was not dispatched: ${dispatchError}`);
     } else {
       setDispatchSuccessMsg(
-        `Email notification dispatched to ${dispatchRecipient}. Template ${dispatchTemplate}, delivery status DELIVERED. Acknowledgment enabled below.`
+        `Email notification submitted to ${dispatchRecipient}. Template ${dispatchTemplate}, status ${newDelivery.status || "PROVIDER_ACCEPTED"}.`
       );
       setTimeout(() => setDispatchSuccessMsg(null), 10000);
     }
@@ -159,49 +159,18 @@ export default function NotificationsPage() {
   const acknowledge = async (id: string) => {
     setAcking(id);
     setError(null);
-    // Records that only ever existed in this browser (an email dispatched
-    // while offline) have no server state to reconcile, so a local flip is
-    // honest for them and only for them.
-    let localOnly = false;
-    try {
-      const localDispatched = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-      if (Array.isArray(localDispatched) && localDispatched.some((d: any) => d.id === id)) {
-        localOnly = true;
-      }
-    } catch {}
-
-    let persisted = false;
+    // R06: Always persist acknowledgements server-side; never bypass via localStorage.
     try {
       await backend.post(`/api/v1/notifications/${id}/acknowledge`, {
         acknowledgementType: "ACKNOWLEDGED",
       });
-      persisted = true;
     } catch (err) {
-      if (!localOnly) {
-        // Acknowledgement is an audited act. Flipping the badge when
-        // shield-core refused the request tells an operator a P0 alert was
-        // signed off when no record of it exists.
-        setError(
-          `Acknowledgement of ${id} was not recorded: ${err instanceof BackendError ? err.message : String(err)}`,
-        );
-      }
-    }
-
-    if (!persisted && !localOnly) {
+      setError(
+        `Acknowledgement of ${id} was not recorded: ${err instanceof BackendError ? err.message : String(err)}`,
+      );
       setAcking(null);
       return;
     }
-
-    // Update localStorage state
-    try {
-      const localDispatched = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-      if (Array.isArray(localDispatched)) {
-        const updated = localDispatched.map((d: any) =>
-          d.id === id ? { ...d, status: "ACKNOWLEDGED" } : d
-        );
-        localStorage.setItem("zoiko_dispatched_emails", JSON.stringify(updated));
-      }
-    } catch {}
 
     setItems((prev) =>
       prev.map((item) =>
@@ -220,58 +189,38 @@ export default function NotificationsPage() {
   const acknowledgeAll = async () => {
     setError(null);
     try {
-      let localIds = new Set<string>();
-      try {
-        const localDispatched = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-        if (Array.isArray(localDispatched)) {
-          localIds = new Set(localDispatched.map((d: any) => String(d.id)));
-        }
-      } catch {}
-      // Only acknowledge DELIVERED items — never auto-acknowledge FAILED or DEAD_LETTERED records.
+      // Only acknowledge DELIVERED / PROVIDER_ACCEPTED items — never FAILED or DEAD_LETTERED records.
       const eligibleItems = items.filter(
-        (item) => item.status === "DELIVERED" && !isItemAcknowledged(item)
+        (item) =>
+          (item.status === "DELIVERED" || item.status === "PROVIDER_ACCEPTED") &&
+          !isItemAcknowledged(item),
       );
-      const pendingServerItems = eligibleItems.filter((item) => !localIds.has(item.id));
       const results = await Promise.allSettled(
-        pendingServerItems.map((item) =>
+        eligibleItems.map((item) =>
           backend
             .post(`/api/v1/notifications/${encodeURIComponent(item.id)}/acknowledge`, {
               acknowledgementType: "ACKNOWLEDGED",
             })
-            .then(() => item.id)
-        )
+            .then(() => item.id),
+        ),
       );
       const succeededIds = new Set<string>();
       for (const r of results) {
         if (r.status === "fulfilled") succeededIds.add(r.value);
       }
-      for (const item of eligibleItems) {
-        if (localIds.has(item.id)) succeededIds.add(item.id);
-      }
       if (succeededIds.size > 0) {
         setItems((prev) =>
           prev.map((item) =>
-            succeededIds.has(item.id) ? { ...item, status: "ACKNOWLEDGED" } : item
-          )
+            succeededIds.has(item.id) ? { ...item, status: "ACKNOWLEDGED" } : item,
+          ),
         );
       }
       const failedCount = results.filter((r) => r.status === "rejected").length;
       if (failedCount > 0) {
-        setError(`${failedCount} acknowledgement(s) were rejected by the backend and remain pending.`);
+        setError(
+          `${failedCount} acknowledgement(s) were rejected by the backend and remain pending.`,
+        );
       }
-      try {
-        const localDispatched = JSON.parse(localStorage.getItem("zoiko_dispatched_emails") || "[]");
-        if (Array.isArray(localDispatched)) {
-          localStorage.setItem(
-            "zoiko_dispatched_emails",
-            JSON.stringify(
-              localDispatched.map((d: any) =>
-                succeededIds.has(String(d.id)) ? { ...d, status: "ACKNOWLEDGED" } : d
-              )
-            )
-          );
-        }
-      } catch {}
     } catch (err) {
       setError(
         `Acknowledge delivered failed: ${err instanceof BackendError ? err.message : String(err)}`

@@ -1,29 +1,36 @@
 import { Injectable } from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import {
   CommandSigner,
   SignableCommand,
   SignedCommand,
 } from './command-signer.interface';
 
-const DEV_SIGNING_KEY =
-  process.env.DEV_SIMULATION_SIGNING_KEY ||
-  'dev-simulation-signing-key-not-for-production';
+const EPHEMERAL_TEST_SIGNING_KEY = randomBytes(32).toString('hex');
+
+function resolveSimulationSigningKey(): string {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('DevSimulationSigner is prohibited in production');
+  }
+  const configured = process.env.DEV_SIMULATION_SIGNING_KEY?.trim();
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'test') {
+    return EPHEMERAL_TEST_SIGNING_KEY;
+  }
+  throw new Error(
+    'DEV_SIMULATION_SIGNING_KEY must be explicitly configured outside test environments (R13).',
+  );
+}
 
 /**
  * Explicitly named to signal it is never production signing authority.
- * HMAC over the command payload with a local dev key — good enough to
- * produce a verifiable SIMULATION receipt, nowhere near a live-execution
- * credential. Hard guards below are mandatory, not defensive: this
- * milestone must never be able to sign a live command.
+ * HMAC over the command payload with an explicitly configured dev key or
+ * ephemeral test key — never a hardcoded default secret (R13).
  */
 @Injectable()
 export class DevSimulationSigner implements CommandSigner {
-  /**
-   * The exact bytes the HMAC covers. Kept in one place so verification can
-   * never drift from signing — if these two disagreed, verification would
-   * fail on untouched records and the failure would look like tampering.
-   */
   private material(command: SignableCommand): string {
     return JSON.stringify({
       tenantId: command.tenantId,
@@ -33,19 +40,13 @@ export class DevSimulationSigner implements CommandSigner {
     });
   }
 
-  /**
-   * Recomputes the HMAC and compares it in constant time.
-   *
-   * Nothing used to call anything like this. SimulationService wrote
-   * `signature_verified: true` onto every receipt at the moment it created
-   * it, and ReceiptVerificationService then read that column back and
-   * reported the receipt verified. The signature this signer produced was
-   * never checked by anything, so "verified" meant a boolean somebody had
-   * written as true.
-   */
   verify(command: SignableCommand, signature: string): boolean {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('DevSimulationSigner is prohibited in production');
+    }
     if (!signature?.startsWith('dev-sim:')) return false;
-    const expected = createHmac('sha256', DEV_SIGNING_KEY)
+    const key = resolveSimulationSigningKey();
+    const expected = createHmac('sha256', key)
       .update(this.material(command))
       .digest('hex');
     const provided = signature.slice('dev-sim:'.length);
@@ -62,11 +63,8 @@ export class DevSimulationSigner implements CommandSigner {
     if (executionMode !== 'SIMULATION') {
       throw new Error('DevSimulationSigner cannot sign live commands');
     }
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('DevSimulationSigner is prohibited in production');
-    }
-
-    const signature = createHmac('sha256', DEV_SIGNING_KEY)
+    const key = resolveSimulationSigningKey();
+    const signature = createHmac('sha256', key)
       .update(this.material(command))
       .digest('hex');
 

@@ -530,13 +530,13 @@ function normalizeCertificate(input: any): VerificationCertificate {
                   <Hash className="w-3 h-3" /> Merkle Root (Declared &amp; Recomputed):
                 </div>
                 <div className="text-slate-300 break-all bg-surface p-2 rounded-lg border border-line">
-                  {certificate.cryptographicSummary?.declaredMerkleRoot || "92abf5c07c0797acbc9221d3fee713133e60376feb552d783b213078cf2fff46"}
+                  {certificate.cryptographicSummary?.declaredMerkleRoot || "UNVERIFIED — no Merkle root present in certificate"}
                 </div>
                 <div className="text-purple-400 font-bold flex items-center gap-1 pt-1">
-                  <Lock className="w-3 h-3" /> Certificate Signature (ML-DSA-65 / ECDSA-P256):
+                  <Lock className="w-3 h-3" /> Certificate Digest / Signature:
                 </div>
                 <div className="text-slate-300 break-all bg-surface p-2 rounded-lg border border-line">
-                  {certificate.cryptographicSummary?.certificateSignature || "ba0bd3422984a2d2bcc56f089d6e11e8b86c2c662b62b9b8369e7d61e678c09a"}
+                  {certificate.cryptographicSummary?.certificateSignature || "UNVERIFIED — no certificate digest present"}
                 </div>
               </div>
             </div>

@@ -718,7 +718,7 @@ export class ZoikoShieldApiClient {
       dataResidencyRegion: data.homeRegion,
       timezone: data.timezone || "Etc/UTC",
       dataClass: data.dataClass || "RESTRICTED",
-      retentionPolicyRef: "retention-standard-7y",
+      retentionPolicyRef: "legal-7y",
       legalEntity: {
         legalName: data.legalEntityName,
         countryOfRegistration: data.legalCountry || "GB",
@@ -731,9 +731,14 @@ export class ZoikoShieldApiClient {
       accessDisclosureVersion: data.accessDisclosureVersion || "1",
     };
 
+    const idempotencyKey = `onboard-${data.orderId || "order"}-${data.slug}`;
     const newTenant = await this.safeFetch<Tenant>(
       "/api/v1/onboarding",
-      { method: "POST", body: JSON.stringify(payload) },
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(payload),
+      },
       () => {
         return {
           id: `tenant-${generateUUID().slice(0, 8)}`,
@@ -814,9 +819,10 @@ export class ZoikoShieldApiClient {
   }
 
   static async acceptInvitation(token: string): Promise<Invitation> {
+    // R02: Transmit invitation token in request body rather than URL path
     const rawInv = await this.safeFetch<any>(
-      `/api/v1/invitations/${token}/accept`,
-      { method: "POST" },
+      "/api/v1/invitations/accept",
+      { method: "POST", body: JSON.stringify({ token }) },
       () => {
         const state = getState();
         const found = state.invitations.find((i) => i.token === token || i.id === token);
@@ -842,7 +848,8 @@ export class ZoikoShieldApiClient {
       existing.status = "ACCEPTED";
     }
     const resolvedRole =
-      (Array.isArray(rawInv?.roles) && rawInv.roles[0]?.role?.code) ||
+      (Array.isArray(rawInv?.roles) &&
+        (rawInv.roles[0]?.code || rawInv.roles[0]?.role?.code)) ||
       rawInv?.assignedRole ||
       existing?.assignedRole ||
       "";

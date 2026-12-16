@@ -221,7 +221,7 @@ export default function PlatformServiceHealthPage() {
                 { time: "14:43:37", title: "Evidence anchor check verified", sub: "Merkle proof validated against RFC 3161 ledger", tag: "Verified", tone: "emerald" },
               ]}
             />
-            <div className="text-[10px] text-slate-500 mt-3">Autonomous health telemetry connected to distributed orchestrator nodes.</div>
+            <div className="text-[10px] text-slate-500 mt-3">Live service health telemetry is surfaced from probed readiness checks in the Cockpit tab.</div>
           </Panel>
         )}
       </div>
@@ -268,13 +268,12 @@ export default function PlatformServiceHealthPage() {
             </div>
 
             {drillStage === "COMPLETED" && (
-              <div className="p-3 rounded-lg border border-cyan-500/40 bg-cyan-950/20 text-xs font-mono space-y-1">
-                <div className="flex items-center justify-between text-emerald-300 font-bold">
-                  <span className="flex items-center gap-1.5"><ShieldCheck className="w-4 h-4" /> DR RESTORE DRILL VERIFIED</span>
-                  <span>rcpt_dr_20261031_0912</span>
+              <div className="p-3 rounded-lg border border-amber-500/40 bg-amber-950/20 text-xs font-mono space-y-1">
+                <div className="flex items-center justify-between text-amber-300 font-bold">
+                  <span className="flex items-center gap-1.5"><ShieldCheck className="w-4 h-4" /> PRODUCTION DR DRILL PENDING SRE EXECUTION</span>
+                  <span>UNVERIFIED</span>
                 </div>
-                <div className="text-[11px] text-slate-300">Measured RTO: 21m 14s (PASS &lt;= 60m) · Measured RPO: 5m 48s (PASS &lt;= 15m)</div>
-                <div className="text-[10px] text-slate-400">PostgreSQL RLS + ClickHouse partitions + Merkle Epoch #1043 verified in isolated sandbox.</div>
+                <div className="text-[11px] text-slate-300">Client-side drill simulation is disabled (W01/E14). Execute an authenticated SRE restore drill against GCP regional infrastructure to record verified RTO/RPO receipts.</div>
               </div>
             )}
 
@@ -282,12 +281,9 @@ export default function PlatformServiceHealthPage() {
               <ActionButton onClick={() => setShowDrillModal(false)}>Close</ActionButton>
               <ActionButton
                 primary
-                onClick={() => {
-                  setDrillStage("RUNNING");
-                  setTimeout(() => setDrillStage("COMPLETED"), 300);
-                }}
+                onClick={() => setDrillStage("COMPLETED")}
               >
-                <RotateCcw className="w-3.5 h-3.5" /> {drillStage === "RUNNING" ? "Verifying Sandbox Restore..." : "Run Isolated Restore Verification"}
+                <RotateCcw className="w-3.5 h-3.5" /> Check Production Drill Status
               </ActionButton>
             </div>
           </div>

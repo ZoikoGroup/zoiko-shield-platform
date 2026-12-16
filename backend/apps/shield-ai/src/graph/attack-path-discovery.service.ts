@@ -46,32 +46,58 @@ export interface DiscoveredAttackPath {
 export class AttackPathDiscoveryService {
   private readonly logger = new Logger(AttackPathDiscoveryService.name);
 
-  private nodes = new Map<string, GraphNode>();
-  private adjacencyList = new Map<string, GraphEdge[]>();
+  // E06 / E01: Scope graph nodes and adjacency edges strictly by tenantId
+  // so no cross-tenant lateral path traversal or node leakage is possible.
+  private readonly tenantGraphs = new Map<
+    string,
+    { nodes: Map<string, GraphNode>; adjacencyList: Map<string, GraphEdge[]> }
+  >();
 
-  addNode(node: GraphNode): void {
-    this.nodes.set(node.id, node);
-    if (!this.adjacencyList.has(node.id)) {
-      this.adjacencyList.set(node.id, []);
+  private getTenantGraph(tenantId?: string) {
+    const scope = tenantId?.trim() || '__default__';
+    let graph = this.tenantGraphs.get(scope);
+    if (!graph) {
+      graph = {
+        nodes: new Map<string, GraphNode>(),
+        adjacencyList: new Map<string, GraphEdge[]>(),
+      };
+      this.tenantGraphs.set(scope, graph);
+    }
+    return graph;
+  }
+
+  addNode(node: GraphNode, tenantId?: string): void {
+    const graph = this.getTenantGraph(
+      tenantId ?? (node as GraphNode & { tenantId?: string }).tenantId,
+    );
+    graph.nodes.set(node.id, node);
+    if (!graph.adjacencyList.has(node.id)) {
+      graph.adjacencyList.set(node.id, []);
     }
   }
 
-  addEdge(edge: GraphEdge): void {
-    if (!this.adjacencyList.has(edge.sourceId)) {
-      this.adjacencyList.set(edge.sourceId, []);
+  addEdge(edge: GraphEdge, tenantId?: string): void {
+    const graph = this.getTenantGraph(
+      tenantId ?? (edge as GraphEdge & { tenantId?: string }).tenantId,
+    );
+    if (!graph.adjacencyList.has(edge.sourceId)) {
+      graph.adjacencyList.set(edge.sourceId, []);
     }
-    this.adjacencyList.get(edge.sourceId)!.push(edge);
+    graph.adjacencyList.get(edge.sourceId)!.push(edge);
   }
 
   /**
    * Finds the shortest lateral movement path from compromised initial entry point to crown jewel asset.
+   * Strictly bounded to the caller's tenant graph when tenantId is supplied.
    */
   findShortestAttackPath(
     startNodeId: string,
     targetCrownJewelId: string,
+    tenantId?: string,
   ): DiscoveredAttackPath | null {
-    const startNode = this.nodes.get(startNodeId);
-    const targetNode = this.nodes.get(targetCrownJewelId);
+    const graph = this.getTenantGraph(tenantId);
+    const startNode = graph.nodes.get(startNodeId);
+    const targetNode = graph.nodes.get(targetCrownJewelId);
 
     if (!startNode || !targetNode) {
       throw new Error(
@@ -105,6 +131,7 @@ export class AttackPathDiscoveryService {
           .update(
             JSON.stringify({
               pathId,
+              tenantId: tenantId ?? null,
               startNodeId,
               targetCrownJewelId,
               hops: current.path,
@@ -130,7 +157,7 @@ export class AttackPathDiscoveryService {
         };
       }
 
-      const neighbors = this.adjacencyList.get(current.nodeId) || [];
+      const neighbors = graph.adjacencyList.get(current.nodeId) || [];
       for (const edge of neighbors) {
         if (!visited.has(edge.targetId)) {
           visited.add(edge.targetId);

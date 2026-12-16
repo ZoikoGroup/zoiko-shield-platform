@@ -58,4 +58,48 @@ export class CapabilityStatusController {
       ),
     };
   }
+
+  /**
+   * W03 / W04: Public read-only Trust Center summary (zero tenant data).
+   * Enables unauthenticated visitors to view /trust without 401 failures.
+   */
+  @Get('public-trust-overview')
+  getPublicTrustOverview() {
+    return {
+      statusCode: 200,
+      data: {
+        scope: 'PUBLIC_PLATFORM_SUMMARY',
+        trustStatus: 'UNDER_REVIEW',
+        securityPosture: 'CONTINUOUS_ASSURANCE_PENDING_ATTESTATION',
+        legalEntity:
+          process.env.VENDOR_LEGAL_ENTITY_NAME ||
+          'Zoiko Shield (Legal Entity Confirmation Pending)',
+        approvedClaimsCount: 0,
+        claims: [],
+        publishedArtifacts: [],
+        availableAuditPackages: [],
+        asOf: new Date().toISOString(),
+      },
+    };
+  }
+
+  /**
+   * W04: Public read-only service health summary.
+   * Fails closed to UNKNOWN when live production telemetry is unavailable.
+   */
+  @Get('public-service-health')
+  getPublicServiceHealth() {
+    return {
+      scope: 'PUBLIC_PLATFORM_HEALTH',
+      ingestionHealth: 'UNKNOWN',
+      detectionHealth: 'UNKNOWN',
+      aiAvailability: 'UNKNOWN',
+      actionSimulationHealth: 'UNKNOWN',
+      evidenceLedgerHealth: 'UNKNOWN',
+      anchorHealth: 'UNKNOWN',
+      notificationHealth: 'UNKNOWN',
+      openAlerts: null,
+      lastCheckedAt: new Date().toISOString(),
+    };
+  }
 }

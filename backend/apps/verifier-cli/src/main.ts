@@ -22,6 +22,7 @@ export interface AuditVerificationCertificate {
     envelopeIntegrity: boolean;
     manifestCoreHashMatch: boolean;
     merkleRootIntegrity: boolean;
+    signatureValid?: boolean;
     evidenceFilesIntegrity: {
       totalFiles: number;
       validFiles: number;
@@ -181,6 +182,9 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
       log(
         `  ✔ ManifestCore Hash Match: ${manifestCoreHashMatch ? 'VERIFIED' : 'FAILED'}`,
       );
+    } else if (declaredCoreHash && !manifest.manifestCore) {
+      manifestCoreHashMatch = false;
+      logError('  ❌ Declared manifestCoreHash present but manifestCore is missing.');
     }
 
     // 3. Evidence Files Integrity Verification
@@ -191,13 +195,20 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
     const leafHashes: string[] = [];
 
     if (existsSync(evidenceIndexPath)) {
-      const lines = readFileSync(evidenceIndexPath, 'utf8').trim().split('\n');
-      totalFiles = lines.length;
+      const rawLines = readFileSync(evidenceIndexPath, 'utf8')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      totalFiles = rawLines.length;
 
-      for (const line of lines) {
-        if (!line.trim()) continue;
+      for (const line of rawLines) {
         const entry = JSON.parse(line);
-        leafHashes.push(String(entry.entryHash || ''));
+        if (!entry.entryHash || typeof entry.entryHash !== 'string') {
+          corruptedFiles++;
+          logError('  ❌ Evidence index entry missing entryHash.');
+          continue;
+        }
+        leafHashes.push(entry.entryHash);
 
         const expectedFile = join(evidenceDir, `${entry.type}.json`);
         if (existsSync(expectedFile)) {
@@ -220,13 +231,64 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
             `  ❌ Missing evidence file for ${entry.type}: expected ${expectedFile} (declared hash ${entry.contentHash})`,
           );
         } else {
-          validFiles++; // Inline-only entry without external file hash
+          corruptedFiles++;
+          logError(
+            `  ❌ Incomplete evidence index entry for ${entry.type}: missing contentHash.`,
+          );
+        }
+      }
+      log(`  ✔ Evidence Index: ${validFiles}/${totalFiles} Records Verified`);
+    } else if (
+      Array.isArray(manifest.evidenceIndex) &&
+      manifest.evidenceIndex.length > 0
+    ) {
+      totalFiles = manifest.evidenceIndex.length;
+      for (const entry of manifest.evidenceIndex) {
+        const declaredHash = String(entry.sha256 || entry.contentHash || '');
+        const fileName = String(
+          entry.fileName ||
+            (entry.evidenceId ? `${entry.evidenceId}.json` : '') ||
+            (entry.type ? `${entry.type}.json` : ''),
+        );
+        if (!declaredHash || !fileName) {
+          corruptedFiles++;
+          continue;
+        }
+        leafHashes.push(String(entry.entryHash || declaredHash));
+        const expectedFile = join(evidenceDir, fileName);
+        if (existsSync(expectedFile)) {
+          const rawBytes = readFileSync(expectedFile);
+          const rawHash = crypto
+            .createHash('sha256')
+            .update(rawBytes)
+            .digest('hex');
+          let parsedHash = rawHash;
+          try {
+            parsedHash = crypto
+              .createHash('sha256')
+              .update(JSON.stringify(JSON.parse(rawBytes.toString('utf8'))))
+              .digest('hex');
+          } catch {
+            // Non-JSON artifact bytes use rawHash
+          }
+          if (rawHash === declaredHash || parsedHash === declaredHash) {
+            validFiles++;
+          } else {
+            corruptedFiles++;
+            logError(`  ❌ Evidence mismatch for ${fileName}`);
+          }
+        } else {
+          corruptedFiles++;
+          logError(`  ❌ Missing evidence file: ${expectedFile}`);
         }
       }
       log(`  ✔ Evidence Index: ${validFiles}/${totalFiles} Records Verified`);
     } else {
-      totalFiles = 1;
-      validFiles = 1;
+      // Phase 6: Never fail open on missing/empty evidence index
+      totalFiles = 0;
+      validFiles = 0;
+      corruptedFiles = 1;
+      logError('  ❌ Missing evidence_index.jsonl and manifest.evidenceIndex.');
     }
 
     // 4. Merkle Tree & Proof Recomputation
@@ -244,10 +306,10 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
       `\n[5/5] Reconstructing Domain-Separated Merkle Tree (${treeProfile ?? 'UNSUPPORTED'})...`,
     );
     const merkleService = new StandaloneMerkleVerifier();
-    let recomputedMerkleRoot = declaredMerkleRoot;
-    let merkleRootIntegrity = treeProfile !== null;
+    let recomputedMerkleRoot = '';
+    let merkleRootIntegrity = false;
 
-    if (treeProfile && leafHashes.length > 0) {
+    if (treeProfile && leafHashes.length > 0 && declaredMerkleRoot) {
       const recomputedTree = merkleService.build(leafHashes, treeProfile);
       recomputedMerkleRoot = recomputedTree.root;
       merkleRootIntegrity = recomputedTree.root === declaredMerkleRoot;
@@ -256,10 +318,99 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
       log(
         `  ✔ Merkle Integrity Check: ${merkleRootIntegrity ? 'VALID' : 'FAILED'}`,
       );
+    } else {
+      logError(
+        '  ❌ Cannot verify Merkle root: empty leaves, missing declaredMerkleRoot, or unsupported tree profile.',
+      );
     }
 
-    const witnessAttestationValid =
+    // 5. Phase 6: Cryptographic Signature & Key Revocation Verification (when proofEnvelope present)
+    let signatureValid = true;
+    if (manifest.proofEnvelope?.signature || manifest.proofEnvelope?.signingKey) {
+      const pe = manifest.proofEnvelope;
+      const keyStatus = String(pe?.signingKey?.status || 'ACTIVE').toUpperCase();
+      if (keyStatus === 'REVOKED') {
+        signatureValid = false;
+        logError(
+          `  ❌ Signing key '${pe?.signingKey?.keyId || 'unknown'}' is REVOKED.`,
+        );
+      } else if (
+        !pe?.signature ||
+        !pe?.signingKey?.publicKey ||
+        !declaredMerkleRoot
+      ) {
+        signatureValid = false;
+        logError('  ❌ Proof envelope missing signature or signing public key.');
+      } else {
+        try {
+          const alg = String(pe.signingKey.algorithm || 'Ed25519').toUpperCase();
+          const data = Buffer.from(String(declaredMerkleRoot), 'utf8');
+          const sigBuf = Buffer.from(String(pe.signature), 'hex');
+          if (alg === 'ED25519') {
+            signatureValid = crypto.verify(
+              null,
+              data,
+              pe.signingKey.publicKey,
+              sigBuf,
+            );
+          } else if (
+            alg.includes('ECDSA') ||
+            alg.includes('P-256') ||
+            alg.includes('ES256')
+          ) {
+            signatureValid = crypto.verify(
+              'sha256',
+              data,
+              pe.signingKey.publicKey,
+              sigBuf,
+            );
+          } else {
+            signatureValid = false;
+          }
+        } catch {
+          signatureValid = false;
+        }
+        if (!signatureValid) {
+          logError(
+            '  ❌ Proof envelope cryptographic signature verification FAILED.',
+          );
+        }
+      }
+    }
+
+    // 6. Phase 6: Witness Receipt Consistency & Cryptographic Verification
+    let witnessAttestationValid =
       !!manifest.transparencyWitness || !!manifest.proofEnvelope;
+    let witnessConsistencyFailed = false;
+    if (Array.isArray(manifest.proofEnvelope?.witnessReceipts)) {
+      const receipts = manifest.proofEnvelope.witnessReceipts;
+      if (receipts.length === 0) {
+        witnessAttestationValid = false;
+        witnessConsistencyFailed = true;
+      } else {
+        for (const r of receipts) {
+          if (r.merkleRoot && r.merkleRoot !== declaredMerkleRoot) {
+            witnessAttestationValid = false;
+            witnessConsistencyFailed = true;
+            logError(
+              `  ❌ Witness '${r.witnessId}' root mismatch (split-view / equivocation detected).`,
+            );
+            continue;
+          }
+          if (r.witnessType === 'MOCK' && r.receiptHash && declaredMerkleRoot) {
+            const expectedMockHash = crypto
+              .createHash('sha256')
+              .update(`${declaredMerkleRoot}${r.witnessId}zoiko-mock-witness-v1`)
+              .digest('hex');
+            if (r.receiptHash !== expectedMockHash) {
+              witnessAttestationValid = false;
+              witnessConsistencyFailed = true;
+              logError(`  ❌ Witness '${r.witnessId}' receiptHash mismatch.`);
+            }
+          }
+        }
+      }
+    }
     const humanApprovalBindingValid =
       !!manifest.humanApproval || !!manifest.auditPackageApproval;
 
@@ -267,7 +418,11 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
       envelopeIntegrity &&
       manifestCoreHashMatch &&
       merkleRootIntegrity &&
-      corruptedFiles === 0;
+      signatureValid &&
+      !witnessConsistencyFailed &&
+      corruptedFiles === 0 &&
+      totalFiles > 0 &&
+      validFiles === totalFiles;
 
     const certificateId = `cert-aud-${crypto.randomUUID()}`;
     const certSigPayload = `${certificateId}:${packageId}:${declaredMerkleRoot}:${isFullyCompliant}`;
@@ -291,6 +446,7 @@ export function runVerifier(args: string[] = process.argv.slice(2)): number {
         envelopeIntegrity,
         manifestCoreHashMatch,
         merkleRootIntegrity,
+        signatureValid,
         evidenceFilesIntegrity: {
           totalFiles,
           validFiles,

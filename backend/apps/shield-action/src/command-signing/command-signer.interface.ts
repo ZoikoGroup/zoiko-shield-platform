@@ -23,6 +23,8 @@ export interface CommandSigningPayload {
   expiresAt: string;
   nonce: string;
   executionMode: 'SIMULATION' | 'LIVE';
+  parameterDigest?: string;
+  entitlementVersion?: string;
 }
 
 export interface CommandSignResult {
@@ -63,7 +65,7 @@ export const GOVERNED_COMMAND_SIGNER = Symbol('GOVERNED_COMMAND_SIGNER');
 export function canonicalCommandPayload(
   payload: CommandSigningPayload,
 ): string {
-  return [
+  const base = [
     payload.commandId,
     payload.tenantId,
     payload.actionType,
@@ -74,7 +76,11 @@ export function canonicalCommandPayload(
     payload.expiresAt,
     payload.nonce,
     payload.executionMode,
-  ].join('|');
+  ];
+  if (payload.parameterDigest !== undefined || payload.entitlementVersion !== undefined) {
+    base.push(payload.parameterDigest ?? '', payload.entitlementVersion ?? '');
+  }
+  return base.join('|');
 }
 
 /**

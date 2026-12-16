@@ -327,7 +327,7 @@ export class MailService implements OnModuleInit {
       );
     }
 
-    const inviteUrl = `${appBaseUrl}/accept-invite?token=${encodeURIComponent(input.token)}`;
+    const inviteUrl = `${appBaseUrl}/accept-invite?token=${encodeURIComponent(input.token)}&type=member`;
 
     if (this.transactionalEmailService) {
       try {

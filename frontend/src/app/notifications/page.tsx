@@ -254,7 +254,12 @@ export default function NotificationCenterPage() {
     });
   }, [items, query, tab]);
 
-  const sel = (rows.length > 0 ? (rows.find((n) => n.id === selectedId) ?? rows[0]) : items.find((n) => n.id === selectedId) ?? items[0]) ?? null;
+  // BUG-01: When search/filters yield 0 rows, clear selection instead of
+  // displaying a stale hidden record alongside "No records match".
+  const sel =
+    rows.length > 0
+      ? (rows.find((n) => n.id === selectedId) ?? rows[0])
+      : null;
   const failures = items.filter((n) => n.delivery === "EMAIL FAILED" || n.delivery === "RETRY").length;
   const dead = items.filter((n) => n.delivery === "DEAD-LETTER").length;
   const awaiting = items.filter((n) => n.ack === "PENDING").length;
@@ -412,7 +417,17 @@ export default function NotificationCenterPage() {
       consoleLabel="Live delivery ledger"
     >
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
-        <Panel title="Notification Inbox" meta={isLoading ? "Connecting to stream..." : `${items.length} records`} className="xl:col-span-3">
+        <Panel
+          title="Notification Inbox"
+          meta={
+            isLoading
+              ? "Connecting to stream..."
+              : query.trim()
+                ? `${rows.length} of ${items.length} records`
+                : `${rows.length} records`
+          }
+          className="xl:col-span-3"
+        >
           <div className="text-[11px] text-slate-500 -mt-1 mb-3">
             Signed in as {viewerName}{viewerEmail ? <> &lt;{viewerEmail}&gt;</> : null}
           </div>

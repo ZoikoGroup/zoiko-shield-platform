@@ -457,9 +457,11 @@ describe('GraphGmailMutationClient', () => {
           hasDedicatedWriteCredential: true,
         });
         expect(liveRes.status).toBe('VERIFIED');
-        expect(liveRes.outcomes[0].providerReceiptId).toBe(
-          'gws:gmail-live-receipt-1',
-        );
+        expect(
+          'providerReceiptId' in liveRes.outcomes[0]
+            ? liveRes.outcomes[0].providerReceiptId
+            : undefined,
+        ).toBe('gws:gmail-live-receipt-1');
       } finally {
         delete process.env.ENABLE_EMAIL_PHASE2_ACTIONS;
       }

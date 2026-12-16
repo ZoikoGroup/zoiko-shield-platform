@@ -8,6 +8,8 @@ describe('Reconciliation E04: Golden Event Corpus & Replay Determinism', () => {
 
   it('returns NO_MATCH for benign successful login', () => {
     const input: DetectionInput = {
+      tenantId: 'tenant-golden-1',
+      contextHealth: 'HEALTHY',
       event: {
         id: 'evt-benign-1',
         event_class: 'AUTHENTICATION',
@@ -25,6 +27,8 @@ describe('Reconciliation E04: Golden Event Corpus & Replay Determinism', () => {
 
   it('returns INDETERMINATE (never silent NO_MATCH) when identity context is missing on failed login', () => {
     const input: DetectionInput = {
+      tenantId: 'tenant-golden-1',
+      contextHealth: 'HEALTHY',
       event: {
         id: 'evt-missing-id-1',
         event_class: 'AUTHENTICATION',
@@ -42,6 +46,8 @@ describe('Reconciliation E04: Golden Event Corpus & Replay Determinism', () => {
 
   it('returns NO_MATCH for non-cloud events on CloudPrivilegeEscalationRule', () => {
     const input: DetectionInput = {
+      tenantId: 'tenant-golden-1',
+      contextHealth: 'HEALTHY',
       event: {
         id: 'evt-noncloud-1',
         event_class: 'NETWORK_ACTIVITY',
@@ -56,6 +62,8 @@ describe('Reconciliation E04: Golden Event Corpus & Replay Determinism', () => {
 
   it('is 100% deterministic across repeated replay evaluations of the same fixture', () => {
     const fixture: DetectionInput = {
+      tenantId: 'tenant-golden-1',
+      contextHealth: 'HEALTHY',
       event: {
         id: 'evt-replay-1',
         event_class: 'CLOUD_AUDIT',
