@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -2850,6 +2851,8 @@ export class EmailSecurityService {
     if (!proposal) {
       throw new NotFoundException(`Action proposal '${proposalId}' not found`);
     }
+    // Re-simulating anything later would reopen it for a second approval.
+    this.assertActionState(proposal, ['PROPOSED', 'SIMULATED'], 'simulated');
 
     const simRes = (
       await this.actionClient.simulateEmailAction(tenantId, {
@@ -2868,13 +2871,10 @@ export class EmailSecurityService {
       })
     )?.data;
 
-    const updated = await this.prisma.emailActionProposal.update({
-      where: { id: proposal.id },
-      data: {
-        status: 'SIMULATED',
-        simulation_result: (simRes || {}) as any,
-        rollback_plan: (simRes?.proposedRollbackPlan || {}) as any,
-      },
+    const updated = await this.moveActionProposal(tenantId, proposal, {
+      status: 'SIMULATED',
+      simulation_result: (simRes || {}) as any,
+      rollback_plan: (simRes?.proposedRollbackPlan || {}) as any,
     });
 
     await this.appendAudit(
@@ -2913,10 +2913,24 @@ export class EmailSecurityService {
       );
     }
 
+    // AUTHORISED means approved but never dispatched: it can still be revoked,
+    // or renewed once the approval has expired.
+    const expired =
+      proposal.status === 'AUTHORISED' &&
+      !!proposal.approval_expires_at &&
+      proposal.approval_expires_at.getTime() <= Date.now();
+    this.assertActionState(
+      proposal,
+      dto.decision === 'REJECT' || expired
+        ? ['SIMULATED', 'AUTHORISED']
+        : ['SIMULATED'],
+      dto.decision === 'REJECT' ? 'rejected' : 'approved',
+    );
+
     if (dto.decision === 'REJECT') {
-      const rejected = await this.prisma.emailActionProposal.update({
-        where: { id: proposal.id },
-        data: { status: 'FAILED', approved_by: actor.userId },
+      const rejected = await this.moveActionProposal(tenantId, proposal, {
+        status: 'FAILED',
+        approved_by: actor.userId,
       });
       await this.appendAudit(
         tenantId,
@@ -2929,13 +2943,10 @@ export class EmailSecurityService {
     }
 
     const ttlMinutes = Math.min(Math.max(dto.expiresInMinutes || 60, 1), 480);
-    const updated = await this.prisma.emailActionProposal.update({
-      where: { id: proposal.id },
-      data: {
-        status: 'AUTHORISED',
-        approved_by: actor.userId,
-        approval_expires_at: new Date(Date.now() + ttlMinutes * 60 * 1000),
-      },
+    const updated = await this.moveActionProposal(tenantId, proposal, {
+      status: 'AUTHORISED',
+      approved_by: actor.userId,
+      approval_expires_at: new Date(Date.now() + ttlMinutes * 60 * 1000),
     });
 
     await this.appendAudit(
@@ -2974,8 +2985,22 @@ export class EmailSecurityService {
       );
     }
 
-    const execRes = (
-      await this.actionClient.executeEmailAction(tenantId, {
+    // Per-tenant, per-provider vault entry, not a deployment-wide flag (SEC-04).
+    const hasDedicatedWriteCredential =
+      process.env.EMAIL_PHASE2_WRITE_CREDENTIAL_CONFIGURED === 'true' &&
+      (await this.vault.hasActive(tenantId, 'PHASE2_WRITE', proposal.provider));
+
+    // Claim the approval before dispatching, so it is spent exactly once.
+    const dryRun = options?.dryRun ?? false;
+    if (!dryRun) {
+      await this.moveActionProposal(tenantId, proposal, {
+        status: 'EXECUTING',
+      });
+    }
+
+    let response: any;
+    try {
+      response = await this.actionClient.executeEmailAction(tenantId, {
         proposalId: proposal.id,
         tenantId,
         provider: proposal.provider,
@@ -2986,22 +3011,27 @@ export class EmailSecurityService {
         initiatedBy: proposal.initiated_by,
         approvedBy: proposal.approved_by,
         approvalExpiresAt: proposal.approval_expires_at?.toISOString() ?? null,
-        // Per-tenant, per-provider vault entry, not a deployment-wide flag (SEC-04).
-        hasDedicatedWriteCredential:
-          process.env.EMAIL_PHASE2_WRITE_CREDENTIAL_CONFIGURED === 'true' &&
-          (await this.vault.hasActive(
-            tenantId,
-            'PHASE2_WRITE',
-            proposal.provider,
-          )),
+        hasDedicatedWriteCredential,
         dryRun: options?.dryRun ?? false,
         idempotencyKey: options?.idempotencyKey,
         actorTenantId: tenantId,
         actorType: 'HUMAN_USER',
         actorRoles: actor.roleCodes,
         purpose: 'email_threat_remediation',
-      })
-    )?.data;
+      });
+    } catch (err) {
+      // A 4xx is a refusal before anything was sent to the provider, so the
+      // approval still stands. Otherwise the mailbox may have changed: stay
+      // EXECUTING rather than allow a second dispatch.
+      if (!dryRun && err instanceof HttpException && err.getStatus() < 500) {
+        await this.prisma.emailActionProposal.updateMany({
+          where: { id: proposal.id, tenant_id: tenantId, status: 'EXECUTING' },
+          data: { status: 'AUTHORISED' },
+        });
+      }
+      throw err;
+    }
+    const execRes = response?.data;
 
     const nextStatus =
       execRes?.status === 'DRY_RUN'
@@ -3026,6 +3056,42 @@ export class EmailSecurityService {
     );
 
     return updated;
+  }
+
+  private assertActionState(
+    proposal: { id: string; status: string },
+    allowed: string[],
+    verb: string,
+  ) {
+    if (!allowed.includes(proposal.status)) {
+      throw new ConflictException(
+        `ACTION_STATE_CONFLICT: proposal '${proposal.id}' is ${proposal.status} and cannot be ${verb}.`,
+      );
+    }
+  }
+
+  /** Writes only if the status is still the one that was checked. */
+  private async moveActionProposal(
+    tenantId: string,
+    proposal: { id: string; status: string },
+    data: Record<string, unknown>,
+  ) {
+    const { count } = await this.prisma.emailActionProposal.updateMany({
+      where: {
+        id: proposal.id,
+        tenant_id: tenantId,
+        status: proposal.status,
+      },
+      data: data as any,
+    });
+    if (count !== 1) {
+      throw new ConflictException(
+        `ACTION_STATE_CONFLICT: proposal '${proposal.id}' changed while this request was in progress.`,
+      );
+    }
+    return (await this.prisma.emailActionProposal.findFirst({
+      where: { id: proposal.id, tenant_id: tenantId },
+    }))!;
   }
 
   async rollbackAction(

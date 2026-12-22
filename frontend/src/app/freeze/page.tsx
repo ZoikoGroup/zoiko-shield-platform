@@ -208,7 +208,7 @@ export default function FreezeCenterPage() {
   const needsScopeRef =
     scope === "CONNECTOR" || scope === "ACTION_TYPE" || scope === "REGIONAL";
   const pendingEmailActions = emailProposals.filter((p) =>
-    ["PROPOSED", "SIMULATED", "PENDING_APPROVAL", "AUTHORISED"].includes(
+    ["PROPOSED", "SIMULATED", "PENDING_APPROVAL", "AUTHORISED", "EXECUTING"].includes(
       String(p.status || "").toUpperCase(),
     ),
   );
