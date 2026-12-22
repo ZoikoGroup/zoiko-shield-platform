@@ -39,8 +39,9 @@ export function verifyWitnessReceipt(merkleRoot: string, receipt: WitnessReceipt
 }
 
 export function computeWitnessAssuranceState(receipts: WitnessReceipt[]): 'TEST_ONLY' | 'WITNESS_PARTIAL' | 'WITNESS_FULL' {
-  const realWitnesses = receipts.filter((r) => r.witnessType !== 'MOCK');
-  if (realWitnesses.length >= 2) return 'WITNESS_FULL';
-  if (realWitnesses.length === 1) return 'WITNESS_PARTIAL';
+  // Repeating one witness's receipt does not make it a second witness.
+  const realWitnesses = new Set(receipts.filter((r) => r.witnessType !== 'MOCK').map((r) => r.witnessId));
+  if (realWitnesses.size >= 2) return 'WITNESS_FULL';
+  if (realWitnesses.size === 1) return 'WITNESS_PARTIAL';
   return 'TEST_ONLY';
 }

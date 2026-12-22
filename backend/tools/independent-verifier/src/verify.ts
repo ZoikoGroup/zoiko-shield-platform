@@ -5,13 +5,17 @@ import { sha256Hex, hashCanonicalJson } from './hashing/hash';
 import { isSupportedTreeProfile, verifyInclusion } from './merkle/merkle';
 import { verifyLedgerChain } from './ledger/ledger';
 import { verifyCheckpointSignature } from './signatures/verify-signature';
-import { verifyWitnessReceipt, computeWitnessAssuranceState } from './witnesses/verify-witness';
+import { verifyWitnessReceipt, computeWitnessAssuranceState, WitnessReceipt } from './witnesses/verify-witness';
 import { validateManifestSchema, ExportedManifest } from './manifest/manifest';
 import { VerificationResult, computeOverallResult } from './report/report';
+import { TrustStore, isUsable } from './trust/trust-store';
 
-const VERIFIER_VERSION = '1.1.0';
+const VERIFIER_VERSION = '1.2.0';
 
-export function verifyPackageDirectory(dirPath: string): VerificationResult {
+export function verifyPackageDirectory(
+  dirPath: string,
+  { trustStore }: { trustStore?: TrustStore } = {},
+): VerificationResult {
   const manifestPath = join(dirPath, 'manifest.json');
   const envelopePath = join(dirPath, 'envelope.json');
 
@@ -79,18 +83,40 @@ export function verifyPackageDirectory(dirPath: string): VerificationResult {
   const signingKeyRevoked =
     typeof signingKeyStatus === 'string' &&
     signingKeyStatus.toUpperCase() === 'REVOKED';
+  // With a trust store, only its key for this keyId counts. Without one the
+  // embedded key shows self-consistency, and the result is capped at INCOMPLETE.
+  const claimedKey = proofEnvelope?.signingKey;
+  const signingKey = trustStore
+    ? trustStore.signingKeys.find((k) => k.keyId === claimedKey?.keyId && isUsable(k))
+    : claimedKey;
   const signatureValid =
-    treeProfileSupported && proofEnvelope && !signingKeyRevoked
+    treeProfileSupported && proofEnvelope && signingKey && !signingKeyRevoked
       ? verifyCheckpointSignature(
           proofEnvelope.merkleRoot,
           proofEnvelope.signature,
-          proofEnvelope.signingKey.publicKey,
-          proofEnvelope.signingKey.algorithm,
+          signingKey.publicKey,
+          signingKey.algorithm,
         )
       : false;
+  const signerTrusted = !!trustStore && signatureValid;
 
   const witnessReceipts = proofEnvelope?.witnessReceipts ?? [];
-  const witnessesValid = witnessReceipts.length > 0 && witnessReceipts.every((r: any) => verifyWitnessReceipt(proofEnvelope.merkleRoot, r));
+  const witnessesValid =
+    witnessReceipts.length > 0 &&
+    witnessReceipts.every((receipt: WitnessReceipt) => {
+      if (!trustStore || receipt.witnessType === 'MOCK') {
+        return verifyWitnessReceipt(proofEnvelope.merkleRoot, receipt);
+      }
+      const trusted = trustStore.witnessKeys.find((k) => k.witnessId === receipt.witnessId && isUsable(k));
+      return (
+        !!trusted &&
+        verifyWitnessReceipt(proofEnvelope.merkleRoot, {
+          ...receipt,
+          publicKey: trusted.publicKey,
+          algorithm: trusted.algorithm,
+        })
+      );
+    });
   const witnessAssuranceState = computeWitnessAssuranceState(witnessReceipts);
 
   // artifactBytesVerification — only VERIFIED if raw evidence bytes were actually included
@@ -129,6 +155,7 @@ export function verifyPackageDirectory(dirPath: string): VerificationResult {
     merkleProofValid,
     treeProfileSupported,
     signatureValid,
+    signerTrusted,
     witnessesValid,
     witnessAssuranceState,
     approvalBindingValid,

@@ -96,6 +96,8 @@ function buildValidFixture(dir: string, tamper: (fixture: { manifestFile: any; e
 
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(fixture.manifestFile));
   writeFileSync(join(dir, 'envelope.json'), JSON.stringify(fixture.envelopeFile));
+
+  return { signingKeys: [{ keyId: 'key1', publicKey: publicKeyPem, algorithm: 'Ed25519' }], witnessKeys: [] };
 }
 
 describe('verifyPackageDirectory', () => {
@@ -108,8 +110,8 @@ describe('verifyPackageDirectory', () => {
   });
 
   it('produces CRYPTOGRAPHICALLY_VERIFIED_NOT_EXTERNALLY_WITNESSED for a valid, self-consistent, mock-witnessed package', () => {
-    buildValidFixture(dir);
-    const result = verifyPackageDirectory(dir);
+    const trustStore = buildValidFixture(dir);
+    const result = verifyPackageDirectory(dir, { trustStore });
     expect(result.overallResult).toBe('CRYPTOGRAPHICALLY_VERIFIED_NOT_EXTERNALLY_WITNESSED');
     expect(result.manifestValid).toBe(true);
     expect(result.signatureValid).toBe(true);

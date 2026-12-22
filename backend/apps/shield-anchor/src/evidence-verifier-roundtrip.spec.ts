@@ -205,12 +205,20 @@ describe('LAB 11 — Evidence Ledger & Independent Offline Verifier Round-Trip',
       path.join(targetDir, 'envelope.json'),
       JSON.stringify(envelope, null, 2),
     );
+
+    // What the auditor would hold independently of the package.
+    return {
+      signingKeys: [
+        { keyId: 'hsm-key-01', publicKey, algorithm: 'ECDSA_SHA_256' },
+      ],
+      witnessKeys: [],
+    };
   }
 
   it('Positive Round-Trip: should successfully verify clean signed evidence package with offline verifier', () => {
-    createSampleVerifiedPackage(tempDir);
+    const trustStore = createSampleVerifiedPackage(tempDir);
 
-    const result = verifyPackageDirectory(tempDir);
+    const result = verifyPackageDirectory(tempDir, { trustStore });
     if (
       result.overallResult !==
       'CRYPTOGRAPHICALLY_VERIFIED_NOT_EXTERNALLY_WITNESSED'

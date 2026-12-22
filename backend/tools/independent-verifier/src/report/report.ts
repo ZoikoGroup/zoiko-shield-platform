@@ -10,6 +10,8 @@ export interface VerificationResult {
   merkleProofValid: boolean;
   treeProfileSupported: boolean;
   signatureValid: boolean;
+  /** The signature verified against a key from the auditor's trust store. */
+  signerTrusted: boolean;
   witnessesValid: boolean;
   witnessAssuranceState: string;
   approvalBindingValid: boolean;
@@ -51,6 +53,11 @@ export function computeOverallResult(r: Omit<VerificationResult, 'overallResult'
     return { overallResult: 'FAILED', notes };
   }
 
+  if (!r.signerTrusted) {
+    notes.push('No trust store was supplied: the package is self-consistent, but nothing shows ZoikoShield produced it. Re-run with --trust-store.');
+    return { overallResult: 'INCOMPLETE', notes };
+  }
+
   if (r.witnessAssuranceState === 'TEST_ONLY') {
     notes.push('Only a MOCK witness channel is present — this package is cryptographically sound but has NOT been externally witnessed. At least two independently-operated real witness channels are required for full external witnessing.');
     return { overallResult: 'CRYPTOGRAPHICALLY_VERIFIED_NOT_EXTERNALLY_WITNESSED', notes };
@@ -74,6 +81,7 @@ export function printReport(result: VerificationResult): void {
   line('Checkpoint', result.checkpointValid ? 'PASS' : 'FAIL');
   line('Merkle proof', result.merkleProofValid ? 'PASS' : 'FAIL');
   line('Signature', result.signatureValid ? 'PASS' : 'FAIL');
+  line('Signing key trusted', result.signerTrusted ? 'YES' : 'NO');
   line('Witnesses', result.witnessesValid ? 'PASS' : 'FAIL');
   line('Witness assurance state', result.witnessAssuranceState);
   line('Approval binding', result.approvalBindingValid ? 'PASS' : 'FAIL');

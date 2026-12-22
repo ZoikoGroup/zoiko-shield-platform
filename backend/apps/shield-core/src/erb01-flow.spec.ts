@@ -596,7 +596,14 @@ describe('ZoikoShield ERB-01 End-to-End Vertical Slice Verification Flow', () =>
     );
     writeFileSync(join(tempDir, 'envelope.json'), JSON.stringify(envelopeFile));
 
-    const result = verifyPackageDirectory(tempDir);
+    // The auditor holds ZoikoShield's public key independently of the package.
+    const trustStore = {
+      signingKeys: [
+        { keyId: 'key1', publicKey: publicKeyPem, algorithm: 'Ed25519' },
+      ],
+      witnessKeys: [],
+    };
+    const result = verifyPackageDirectory(tempDir, { trustStore });
 
     expect(result.overallResult).toBe(
       'CRYPTOGRAPHICALLY_VERIFIED_NOT_EXTERNALLY_WITNESSED',
