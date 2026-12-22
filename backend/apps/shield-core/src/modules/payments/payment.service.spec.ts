@@ -321,7 +321,10 @@ describe('PaymentService (ZS-COM-BILL-001 Part 9)', () => {
       service.handleProviderWebhook({
         providerPaymentId: 'unknown',
         eventType: 'payment.succeeded',
-        payload: '{}',
+        payload: JSON.stringify({
+          providerPaymentId: 'unknown',
+          eventType: 'payment.succeeded',
+        }),
         signature: 'sig',
       }),
     ).rejects.toThrow(NotFoundException);

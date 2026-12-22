@@ -1,3 +1,4 @@
+import { createHmac } from 'crypto';
 import { ConflictException, BadRequestException } from '@nestjs/common';
 import { AuthService } from '../src/modules/identity-adapter/auth.service';
 import { PaymentService } from '../src/modules/payments/payment.service';
@@ -200,7 +201,17 @@ describe('Auth Registration & Payment E2E Audit Specifications', () => {
     let idempotencyService: IdempotencyService;
     let mockEmailService: any;
 
+    const webhookSecret = 'unit-test-webhook-secret';
+    const signed = (payload: string) =>
+      createHmac('sha256', webhookSecret).update(payload).digest('hex');
+    const savedSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    afterAll(() => {
+      if (savedSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = savedSecret;
+    });
+
     beforeEach(() => {
+      process.env.STRIPE_WEBHOOK_SECRET = webhookSecret;
       stripeProvider = new StripePaymentProvider();
       mockPrisma = {
         payment: {
@@ -317,7 +328,7 @@ describe('Auth Registration & Payment E2E Audit Specifications', () => {
       };
 
       const rawPayload = JSON.stringify(eventPayload);
-      const signature = 'sig_test_valid_hash';
+      const signature = signed(rawPayload);
 
       const result = await paymentService.handleStripeWebhook(
         rawPayload,
@@ -379,7 +390,7 @@ describe('Auth Registration & Payment E2E Audit Specifications', () => {
       };
 
       const raw = JSON.stringify(eventPayload);
-      const sig = 'sig_test_valid';
+      const sig = signed(raw);
 
       // First execution
       await paymentService.handleStripeWebhook(raw, sig);

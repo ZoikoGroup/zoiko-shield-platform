@@ -5,6 +5,7 @@ import {
   PaymentProvider,
   RefundResult,
 } from './payment-provider.interface';
+import { verifyWebhookHmac } from './webhook-hmac';
 
 /**
  * Deterministic, no-network payment provider used until a real processor
@@ -46,7 +47,10 @@ export class ManualPaymentProvider implements PaymentProvider {
   }
 
   verifyWebhookSignature(payload: string, signature: string): boolean {
-    const expected = crypto.createHash('sha256').update(payload).digest('hex');
-    return expected === signature;
+    return verifyWebhookHmac(
+      payload,
+      signature,
+      process.env.PAYMENT_WEBHOOK_SECRET,
+    );
   }
 }

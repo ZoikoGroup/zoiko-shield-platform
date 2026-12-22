@@ -6,6 +6,7 @@ import {
   PaymentProvider,
   RefundResult,
 } from './payment-provider.interface';
+import { verifyWebhookHmac } from './webhook-hmac';
 
 export interface CreateCheckoutSessionInput {
   tenantId?: string;
@@ -29,8 +30,7 @@ export interface CheckoutSessionResult {
 export class StripePaymentProvider implements PaymentProvider {
   private readonly logger = new Logger(StripePaymentProvider.name);
   private readonly stripe: Stripe | null = null;
-  private readonly webhookSecret =
-    process.env.STRIPE_WEBHOOK_SECRET || 'whsec_demo_secret_key_testing';
+  private readonly webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
   constructor() {
     const apiKey = process.env.STRIPE_SECRET_KEY;
@@ -197,16 +197,13 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   verifyWebhookSignature(payload: string, signature: string): boolean {
-    if (!signature || !payload) {
+    // No secret, no way to tell Stripe from anyone else: reject.
+    if (!this.webhookSecret || !signature || !payload) {
       return false;
     }
 
-    // If active Stripe client with real webhook secret, use official cryptographic verification
-    if (
-      this.stripe &&
-      this.webhookSecret &&
-      !this.webhookSecret.startsWith('whsec_demo')
-    ) {
+    // With an active Stripe client, use Stripe's own header verification
+    if (this.stripe) {
       try {
         this.stripe.webhooks.constructEvent(
           payload,
@@ -222,37 +219,14 @@ export class StripePaymentProvider implements PaymentProvider {
       }
     }
 
-    // Test mode allows test signatures
-    if (
-      signature === 't=12345,v1=test-signature' ||
-      signature.startsWith('sig_test_')
-    ) {
-      return true;
-    }
-
-    try {
-      const expectedSignature = crypto
-        .createHmac('sha256', this.webhookSecret)
-        .update(payload)
-        .digest('hex');
-      return crypto.timingSafeEqual(
-        Buffer.from(signature),
-        Buffer.from(expectedSignature),
-      );
-    } catch {
-      return false;
-    }
+    return verifyWebhookHmac(payload, signature, this.webhookSecret);
   }
 
   constructEvent(
     payload: string | Buffer,
     signature: string,
   ): Stripe.Event | null {
-    if (
-      this.stripe &&
-      this.webhookSecret &&
-      !this.webhookSecret.startsWith('whsec_demo')
-    ) {
+    if (this.stripe && this.webhookSecret) {
       return this.stripe.webhooks.constructEvent(
         payload,
         signature,
