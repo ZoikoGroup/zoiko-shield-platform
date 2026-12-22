@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { EmailSecurityService } from './email-security.service';
 
 describe('EmailSecurityService (ZoikoShield Email Security)', () => {
@@ -74,6 +79,7 @@ describe('EmailSecurityService (ZoikoShield Email Security)', () => {
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       emailAccessAuditEvent: {
         create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
@@ -643,6 +649,7 @@ describe('EmailSecurityService (ZoikoShield Email Security)', () => {
       target_refs: ['msg-1'],
       consent_scope: 'SecurityActions.ReadWrite.All',
       risk_class: 'R3',
+      status: 'PROPOSED',
       initiated_by: adminActor.userId,
     });
     actionClient.simulateEmailAction.mockResolvedValue({
@@ -662,6 +669,147 @@ describe('EmailSecurityService (ZoikoShield Email Security)', () => {
     await service.revokeAccess(tenantId, adminActor, {
       connectionId: 'conn-1',
       reason: 'Cleanup',
+    });
+  });
+
+  describe('action proposal lifecycle: one approval, one execution', () => {
+    const initiator = adminActor;
+
+    // A proposal row that honours the `status` condition of a conditional
+    // write, the way the database does.
+    function withProposal(overrides: Record<string, unknown> = {}) {
+      const ctx = createService();
+      const row: any = {
+        id: 'prop-1',
+        tenant_id: tenantId,
+        provider: 'MICROSOFT_365',
+        requested_action: 'QUARANTINE',
+        target_refs: ['msg-1'],
+        consent_scope: 'mail.readwrite',
+        risk_class: 'R3',
+        status: 'SIMULATED',
+        initiated_by: initiator.userId,
+        approved_by: null,
+        approval_expires_at: null,
+        simulation_result: { ok: true },
+        ...overrides,
+      };
+      const proposals = ctx.prisma.emailActionProposal;
+      proposals.findFirst.mockImplementation(async () => ({ ...row }));
+      proposals.update.mockImplementation(async ({ data }: any) => {
+        Object.assign(row, data);
+        return { ...row };
+      });
+      proposals.updateMany.mockImplementation(async ({ where, data }: any) => {
+        const wanted = where.status?.in ?? [where.status];
+        if (where.status !== undefined && !wanted.includes(row.status)) {
+          return { count: 0 };
+        }
+        Object.assign(row, data);
+        return { count: 1 };
+      });
+      ctx.actionClient.simulateEmailAction.mockResolvedValue({ data: {} });
+      ctx.actionClient.executeEmailAction.mockResolvedValue({
+        data: { status: 'VERIFIED' },
+      });
+      return { ...ctx, row };
+    }
+
+    const approve = { decision: 'APPROVE' as const };
+    const authorised = {
+      status: 'AUTHORISED',
+      approved_by: reviewerActor.userId,
+      approval_expires_at: new Date(Date.now() + 60_000),
+    };
+    let previousGate: string | undefined;
+
+    beforeEach(() => {
+      previousGate = process.env.EMAIL_PHASE2_ACTIONS_ENABLED;
+    });
+    afterEach(() => {
+      if (previousGate === undefined) {
+        delete process.env.EMAIL_PHASE2_ACTIONS_ENABLED;
+      } else {
+        process.env.EMAIL_PHASE2_ACTIONS_ENABLED = previousGate;
+      }
+    });
+
+    function openGate(service: EmailSecurityService) {
+      jest
+        .spyOn(service as any, 'isPhase2ActionsEnabled')
+        .mockReturnValue(true);
+    }
+
+    it.each(['VERIFIED', 'PARTIAL', 'FAILED', 'EXECUTING', 'COMPENSATING'])(
+      'refuses to approve a proposal that is already %s',
+      async (status) => {
+        const { service, row } = withProposal({ status });
+        await expect(
+          service.approveAction(tenantId, reviewerActor, 'prop-1', approve),
+        ).rejects.toThrow(ConflictException);
+        expect(row.status).toBe(status);
+      },
+    );
+
+    it.each(['AUTHORISED', 'VERIFIED', 'FAILED', 'EXECUTING'])(
+      'refuses to re-simulate a proposal that is %s, which would reopen it',
+      async (status) => {
+        const { service, row, actionClient } = withProposal({ status });
+        await expect(
+          service.simulateAction(tenantId, initiator, 'prop-1'),
+        ).rejects.toThrow(ConflictException);
+        expect(row.status).toBe(status);
+        expect(actionClient.simulateEmailAction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('renews an approval that expired before anything was executed', async () => {
+      const { service, row } = withProposal({
+        ...authorised,
+        approval_expires_at: new Date(Date.now() - 60_000),
+      });
+      await service.approveAction(tenantId, reviewerActor, 'prop-1', approve);
+      expect(row.status).toBe('AUTHORISED');
+      expect(row.approval_expires_at.getTime()).toBeGreaterThan(Date.now());
+    });
+
+    it('dispatches once when two executions arrive together', async () => {
+      const { service, actionClient } = withProposal(authorised);
+      openGate(service);
+
+      const results = await Promise.allSettled([
+        service.executeAction(tenantId, reviewerActor, 'prop-1'),
+        service.executeAction(tenantId, reviewerActor, 'prop-1'),
+      ]);
+
+      expect(actionClient.executeEmailAction).toHaveBeenCalledTimes(1);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    });
+
+    it('releases the proposal when the action service refuses before dispatch', async () => {
+      const { service, row, actionClient } = withProposal(authorised);
+      openGate(service);
+      actionClient.executeEmailAction.mockRejectedValue(
+        new ForbiddenException('ACTION_FROZEN'),
+      );
+
+      await expect(
+        service.executeAction(tenantId, reviewerActor, 'prop-1'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(row.status).toBe('AUTHORISED');
+    });
+
+    it('does not allow a retry when the outcome of a dispatch is unknown', async () => {
+      const { service, row, actionClient } = withProposal(authorised);
+      openGate(service);
+      actionClient.executeEmailAction.mockRejectedValue(
+        new ServiceUnavailableException('ACTION_SERVICE_UNAVAILABLE'),
+      );
+
+      await expect(
+        service.executeAction(tenantId, reviewerActor, 'prop-1'),
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(row.status).toBe('EXECUTING');
     });
   });
 });

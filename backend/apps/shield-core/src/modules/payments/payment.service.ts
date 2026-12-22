@@ -83,6 +83,27 @@ export class ProviderWebhookDto {
   signature!: string;
 }
 
+function assertPayloadNames(dto: ProviderWebhookDto): void {
+  let signed: { providerPaymentId?: unknown; eventType?: unknown } | null =
+    null;
+  try {
+    signed = JSON.parse(dto.payload);
+  } catch {
+    // Not JSON: it names nothing, and is rejected below.
+  }
+  if (
+    signed?.providerPaymentId !== dto.providerPaymentId ||
+    signed?.eventType !== dto.eventType
+  ) {
+    throw new ConflictException({
+      statusCode: 409,
+      error: 'WEBHOOK_PAYLOAD_MISMATCH',
+      message:
+        'The signed webhook payload does not name this payment and event',
+    });
+  }
+}
+
 @Injectable()
 export class PaymentService {
   private readonly logger = new Logger(PaymentService.name);
@@ -297,6 +318,11 @@ export class PaymentService {
         message: 'Payment provider webhook signature verification failed',
       });
     }
+
+    // The signature covers only `payload`, so the payment and event acted on
+    // must be the ones it names; otherwise one genuine webhook settles any
+    // payment.
+    assertPayloadNames(dto);
 
     // Signature verified: the processor, not a tenant user, is the caller,
     // and the payment is located by the processor's id across accounts.

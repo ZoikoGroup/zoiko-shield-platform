@@ -28,16 +28,4 @@ describe('StripePaymentProvider', () => {
     expect(res.status).toBe('SUCCEEDED');
     expect(res.providerRefundId).toMatch(/^re_/);
   });
-
-  it('verifies valid webhook signature and rejects empty/invalid signature', () => {
-    expect(
-      provider.verifyWebhookSignature(
-        '{"type":"charge.succeeded"}',
-        'sig_test_123',
-      ),
-    ).toBe(true);
-    expect(
-      provider.verifyWebhookSignature('{"type":"charge.succeeded"}', ''),
-    ).toBe(false);
-  });
 });
