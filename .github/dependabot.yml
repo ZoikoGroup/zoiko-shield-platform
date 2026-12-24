@@ -1,6 +1,6 @@
 # Keeps Dependabot to at most one version-update PR per entry each month.
 # Major upgrades are not opened automatically; plan them by hand.
-# Security updates are not affected by the `allow` rules below.
+# Security updates are not affected by the `ignore` rules below.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,11 +8,10 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 2
-    allow:
+    ignore:
       - dependency-name: "*"
         update-types:
-          - version-update:semver-minor
-          - version-update:semver-patch
+          - version-update:semver-major
     groups:
       minor-and-patch:
         patterns: ["*"]
@@ -25,11 +24,10 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 2
-    allow:
+    ignore:
       - dependency-name: "*"
         update-types:
-          - version-update:semver-minor
-          - version-update:semver-patch
+          - version-update:semver-major
     groups:
       minor-and-patch:
         patterns: ["*"]
@@ -42,11 +40,10 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 2
-    allow:
+    ignore:
       - dependency-name: "*"
         update-types:
-          - version-update:semver-minor
-          - version-update:semver-patch
+          - version-update:semver-major
     groups:
       minor-and-patch:
         patterns: ["*"]
@@ -59,11 +56,10 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 2
-    allow:
+    ignore:
       - dependency-name: "*"
         update-types:
-          - version-update:semver-minor
-          - version-update:semver-patch
+          - version-update:semver-major
     groups:
       minor-and-patch:
         patterns: ["*"]
