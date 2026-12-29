@@ -34,6 +34,14 @@ export class RunEvaluationRequestDto {
   testCases!: EvaluationTestCase[];
 }
 
+export class InvalidateDependentOutputsDto {
+  tenantId!: string;
+  citationSourceType!: string;
+  citationSourceId!: string;
+  revisionRef!: string;
+  reason!: string;
+}
+
 @Controller('internal/v1/ai/outputs')
 @UseGuards(InternalAuthGuard)
 export class AiOutputController {
@@ -86,5 +94,21 @@ export class AiOutputController {
       correlationId: dto.context.correlationId,
     });
     return { data: review };
+  }
+
+  /**
+   * Addendum 01 Scenario A (G10): Flag all tenant-scoped AI outputs citing
+   * revised underlying evidence/assessments as REVIEW_REQUIRED.
+   */
+  @Post('invalidate-dependent')
+  async invalidateDependent(@Body() dto: InvalidateDependentOutputsDto) {
+    const result = await this.aiOutputService.flagDependentOutputsForReview({
+      tenantId: dto.tenantId,
+      citationSourceType: dto.citationSourceType,
+      citationSourceId: dto.citationSourceId,
+      revisionRef: dto.revisionRef,
+      reason: dto.reason,
+    });
+    return { data: result };
   }
 }

@@ -84,22 +84,14 @@ export class CapabilityStatusController {
   }
 
   /**
-   * W04: Public read-only service health summary.
-   * Fails closed to UNKNOWN when live production telemetry is unavailable.
+   * W04 / Addendum 01 §02 (G01-03 / G05-01): Public read-only service health summary.
+   * Fails closed to "Status unavailable" when live production telemetry freshness
+   * cannot be established, and automatically suppresses elapsed maintenance windows.
    */
   @Get('public-service-health')
   getPublicServiceHealth() {
-    return {
-      scope: 'PUBLIC_PLATFORM_HEALTH',
-      ingestionHealth: 'UNKNOWN',
-      detectionHealth: 'UNKNOWN',
-      aiAvailability: 'UNKNOWN',
-      actionSimulationHealth: 'UNKNOWN',
-      evidenceLedgerHealth: 'UNKNOWN',
-      anchorHealth: 'UNKNOWN',
-      notificationHealth: 'UNKNOWN',
-      openAlerts: null,
-      lastCheckedAt: new Date().toISOString(),
-    };
+    return this.capabilityService.evaluatePublicServiceHealth({
+      feedVerifiedAt: process.env.PUBLIC_STATUS_FEED_VERIFIED_AT || null,
+    });
   }
 }

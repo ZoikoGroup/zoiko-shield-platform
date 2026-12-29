@@ -86,4 +86,85 @@ export class MeteringController {
     });
     return { statusCode: HttpStatus.CREATED, data: result };
   }
+
+  /**
+   * Addendum 01 Scenario F (G12-01 / G12-02): Evaluate separate unique eligible
+   * sensor & user counts pinned to the accepted order's catalog version.
+   */
+  @Post('evaluate-separate-units')
+  evaluateSeparateUnits(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Body()
+    body: {
+      tenantId?: string;
+      orderId: string;
+      acceptedCatalogVersionId?: string | null;
+      availableCatalogVersions: Record<
+        string,
+        {
+          unitRule: 'SEPARATE_UNIQUE_SENSOR_AND_USER';
+          sensorUnitPriceUsd: number;
+          userUnitPriceUsd: number;
+        }
+      >;
+      periodStartIso: string;
+      periodEndIso: string;
+      sensorObservations: Array<{
+        sensorId: string;
+        eligible: boolean;
+        occurredAtIso: string;
+      }>;
+      userObservations: Array<{
+        userId: string;
+        eligible: boolean;
+        occurredAtIso: string;
+      }>;
+      assetUserLinks?: Array<{
+        userId: string;
+        sensorId: string;
+        linkedAtIso: string;
+      }>;
+    },
+  ) {
+    const tenantId = requireTenantId(headerTenantId, body.tenantId);
+    const data = this.meteringService.evaluateSeparateUnitMetering({
+      tenantId,
+      orderId: body.orderId,
+      acceptedCatalogVersionId: body.acceptedCatalogVersionId,
+      availableCatalogVersions: body.availableCatalogVersions ?? {},
+      periodStartIso: body.periodStartIso,
+      periodEndIso: body.periodEndIso,
+      sensorObservations: body.sensorObservations ?? [],
+      userObservations: body.userObservations ?? [],
+      assetUserLinks: body.assetUserLinks,
+    });
+    return { statusCode: HttpStatus.OK, data };
+  }
+
+  @Post('verify-parity')
+  verifyParity(
+    @Body()
+    body: {
+      estimate: {
+        catalogVersionId: string;
+        sensors: number;
+        users: number;
+        totalUsd: number;
+      };
+      invoicePreview: {
+        catalogVersionId: string;
+        sensors: number;
+        users: number;
+        totalUsd: number;
+      };
+      entitlementDecision: {
+        catalogVersionId: string;
+        sensors: number;
+        users: number;
+      };
+    },
+  ) {
+    const data = this.meteringService.verifyCommercialSurfaceParity(body);
+    return { statusCode: HttpStatus.OK, data };
+  }
 }

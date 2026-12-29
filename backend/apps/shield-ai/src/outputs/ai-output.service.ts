@@ -82,4 +82,74 @@ export class AiOutputService {
     }
     return output;
   }
+
+  /**
+   * Addendum 01 Scenario A / §03 (G10): When cited underlying evidence or
+   * detection assessments change (e.g. partial telemetry replay), flag all
+   * dependent AI summaries/outputs for that tenant as REVIEW_REQUIRED without
+   * mutating unrelated tenants.
+   */
+  async flagDependentOutputsForReview(params: {
+    tenantId: string;
+    citationSourceType: string;
+    citationSourceId: string;
+    revisionRef: string;
+    reason: string;
+  }): Promise<{
+    tenantId: string;
+    flaggedOutputIds: string[];
+    revisionRef: string;
+  }> {
+    const outputs = await this.prisma.aiOutput.findMany({
+      where: { tenant_id: params.tenantId },
+    });
+
+    const flaggedOutputIds: string[] = [];
+    for (const out of outputs) {
+      let citations: Array<{ sourceType?: string; sourceId?: string }> = [];
+      try {
+        const parsed = JSON.parse(out.citations || '[]');
+        if (Array.isArray(parsed)) citations = parsed;
+      } catch {
+        citations = [];
+      }
+
+      const citesTarget = citations.some(
+        (c) =>
+          c.sourceId === params.citationSourceId &&
+          (!params.citationSourceType ||
+            !c.sourceType ||
+            c.sourceType === params.citationSourceType),
+      );
+      if (!citesTarget) continue;
+
+      let limitations: string[] = [];
+      try {
+        const parsed = JSON.parse(out.limitations || '[]');
+        if (Array.isArray(parsed)) limitations = parsed;
+      } catch {
+        limitations = [];
+      }
+
+      const notice = `STALE_EVIDENCE_REVIEW_REQUIRED (${params.revisionRef}): ${params.reason}`;
+      if (!limitations.includes(notice)) {
+        limitations.push(notice);
+      }
+
+      await this.prisma.aiOutput.update({
+        where: { id: out.id },
+        data: {
+          review_status: 'REVIEW_REQUIRED',
+          limitations: JSON.stringify(limitations),
+        },
+      });
+      flaggedOutputIds.push(out.id);
+    }
+
+    return {
+      tenantId: params.tenantId,
+      flaggedOutputIds,
+      revisionRef: params.revisionRef,
+    };
+  }
 }

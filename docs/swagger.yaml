@@ -64948,3 +64948,331 @@ paths:
       responses:
         '200':
           description: Privacy inventory returned.
+  /api/v1/findings/{findingId}/provider-observation:
+    post:
+      tags:
+        - Findings
+      summary: Apply ordered provider reconciliation observation to a finding (Addendum 01 Scenario B)
+      operationId: postFindingProviderObservation
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - name: findingId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Provider observation reconciled against finding state.
+  /api/v1/tenants/{tenantId}/offboarding/restore-reconcile:
+    post:
+      tags:
+        - Offboarding
+      summary: Reconcile restored snapshot against external legal-hold, erasure, delegation, and entitlement authorities (Addendum 01 Scenario C)
+      operationId: postTenantOffboardingRestoreReconcile
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Post-restore reconciliation result returned (fails closed to isolated when external authority is stale/unavailable).
+  /api/v1/tenants/{tenantId}/offboarding/restore-reconcile/{restoreId}/legal-hold-retrieve:
+    post:
+      tags:
+        - Offboarding
+      summary: Authorize restricted legal-hold record retrieval on a reconciled restore target (Addendum 01 Scenario C)
+      operationId: postTenantOffboardingRestoreHoldRetrieve
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: restoreId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Legal-hold retrieval decision returned.
+  /api/v1/notifications/breach-incidents:
+    post:
+      tags:
+        - Notifications
+      summary: Open a multi-tenant breach notification incident with independent per-tenant clock (Addendum 01 Scenario D)
+      operationId: postNotificationBreachIncident
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Breach incident opened with independent tenant clock.
+  /api/v1/notifications/breach-incidents/{incidentId}/awareness:
+    post:
+      tags:
+        - Notifications
+      summary: Record processor awareness timestamp on a tenant breach clock (Addendum 01 Scenario D)
+      operationId: postNotificationBreachAwareness
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - name: incidentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Processor awareness timestamp recorded.
+  /api/v1/notifications/breach-incidents/{incidentId}/clock:
+    get:
+      tags:
+        - Notifications
+      summary: Retrieve tenant-scoped breach notification clock and immutable notice history (Addendum 01 Scenario D)
+      operationId: getNotificationBreachClock
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - name: incidentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tenant-scoped breach clock and notices returned.
+  /api/v1/sla/credits/assess-cross-month:
+    post:
+      tags:
+        - SLA
+      summary: Assess cross-month UTC outages and calculate idempotent delta credit adjustment (Addendum 01 Scenario E)
+      operationId: postSlaCreditsAssessCrossMonth
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Cross-month UTC SLA assessment and delta credit summary returned.
+  /api/v1/metering/events/evaluate-separate-units:
+    post:
+      tags:
+        - Metering
+      summary: Evaluate separate unique sensor and user counts pinned to accepted order catalog version (Addendum 01 Scenario F)
+      operationId: postMeteringEvaluateSeparateUnits
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Separate unit metering evaluation returned.
+  /api/v1/metering/events/verify-parity:
+    post:
+      tags:
+        - Metering
+      summary: Verify commercial surface parity across estimate, invoice preview, and entitlement decision (Addendum 01 Scenario F)
+      operationId: postMeteringVerifyParity
+      security:
+        - InternalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Commercial surface parity verification result returned.
+  /api/v1/action/reconciliation/observations:
+    post:
+      tags:
+        - ActionReconciliation
+      summary: Record ordered provider state observation against an action receipt (Addendum 01 Scenario B)
+      operationId: postActionReconciliationObservation
+      security:
+        - InternalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Provider observation reconciled with monotonic revision enforcement.
+  /api/v1/action/reconciliation/observations/{actionCommandId}:
+    get:
+      tags:
+        - ActionReconciliation
+      summary: Retrieve provider observation history for an action command (Addendum 01 Scenario B)
+      operationId: getActionReconciliationObservationHistory
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - name: actionCommandId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: tenantId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ordered provider observation history returned.
+  /internal/v1/ai/outputs/invalidate-dependent:
+    post:
+      tags:
+        - AiOutputs
+      summary: Flag dependent tenant AI summaries for review when cited underlying evidence changes (Addendum 01 Scenario A)
+      operationId: postAiOutputsInvalidateDependent
+      security:
+        - InternalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Dependent AI outputs flagged as REVIEW_REQUIRED.
+  /api/v1/events/coverage-gaps:
+    post:
+      tags:
+        - Normalization
+      summary: Record half-open [startIso, endIso) telemetry coverage gap for a connector (Addendum 01 Scenario A)
+      operationId: postEventsCoverageGap
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Half-open coverage gap recorded.
+    get:
+      tags:
+        - Normalization
+      summary: List unrecovered half-open coverage gaps for a connector (Addendum 01 Scenario A)
+      operationId: getEventsCoverageGaps
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - name: connectorId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Remaining half-open coverage gaps returned.
+  /api/v1/events/coverage-gaps/partial-replay:
+    post:
+      tags:
+        - Normalization
+      summary: Apply idempotent partial-recovery replay over half-open interval with zero external actions (Addendum 01 Scenario A)
+      operationId: postEventsCoveragePartialReplay
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Partial recovery applied and remaining gaps recalculated.
+  /api/v1/events/coverage-exports:
+    post:
+      tags:
+        - Normalization
+      summary: Create an immutable coverage export snapshot retaining historical gaps (Addendum 01 Scenario A)
+      operationId: postEventsCoverageExportSnapshot
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Immutable coverage export snapshot created.

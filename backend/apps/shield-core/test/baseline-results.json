@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T09:26:36.301Z",
+  "generatedAt": "2026-12-29T11:35:55.108Z",
   "slos": {
     "ingestP99Ms": 500,
     "detectP99Ms": 1000,
@@ -10,28 +10,28 @@
     {
       "label": "ingestion_normalization",
       "count": 1000,
-      "p50": 9.91,
-      "p99": 20.36,
-      "maxMs": 21.64
+      "p50": 11.29,
+      "p99": 27.73,
+      "maxMs": 29.18
     },
     {
       "label": "detection_evaluation",
       "count": 200,
-      "p50": 21.38,
-      "p99": 37.02,
-      "maxMs": 38.67
+      "p50": 19.06,
+      "p99": 39.3,
+      "maxMs": 40.71
     },
     {
       "label": "evidence_freshness",
       "count": 50,
-      "wallMs": 12,
+      "wallMs": 17,
       "sloSeconds": 60
     },
     {
       "label": "memory_ceiling",
-      "rssBefore": 501.60546875,
-      "rssAfter": 501.609375,
-      "deltaMb": 0.00390625,
+      "rssBefore": 556.28125,
+      "rssAfter": 556.28125,
+      "deltaMb": 0,
       "sloMb": 100
     }
   ]

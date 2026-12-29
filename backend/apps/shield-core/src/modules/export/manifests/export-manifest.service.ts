@@ -29,6 +29,18 @@ export class ExportManifestService {
       schema_version: string;
     }>;
     unavailableScopes: string[];
+    /**
+     * Addendum 01 Scenario A (G06-03 / G09): Half-open `[startIso, endIso)` telemetry gaps
+     * excluded from exported coverage even when the source connector has since recovered.
+     */
+    coverageExclusions?: Array<{
+      connectorId: string;
+      startIso: string;
+      endIso: string;
+      reason?: string;
+    }>;
+    /** Immutable reference to a superseded prior export manifest (never edits prior export). */
+    supersedesManifestId?: string | null;
   }): Promise<{
     manifest: unknown;
     completenessState: 'COMPLETE' | 'PARTIAL';
@@ -45,12 +57,21 @@ export class ExportManifestService {
       hashes[artifact.artifact_type] = artifact.content_hash;
     }
 
-    const knownLimitations = params.unavailableScopes.map(
-      (s) =>
-        `Requested scope '${s}' has no export builder implemented this pass`,
-    );
+    const coverageExclusions = params.coverageExclusions ?? [];
+    const knownLimitations = [
+      ...params.unavailableScopes.map(
+        (s) =>
+          `Requested scope '${s}' has no export builder implemented this pass`,
+      ),
+      ...coverageExclusions.map(
+        (gap) =>
+          `Coverage excluded for source '${gap.connectorId}' over half-open interval [${gap.startIso}, ${gap.endIso})${gap.reason ? ` (${gap.reason})` : ''}`,
+      ),
+    ];
     const completenessState =
-      params.unavailableScopes.length > 0 ? 'PARTIAL' : 'COMPLETE';
+      params.unavailableScopes.length > 0 || coverageExclusions.length > 0
+        ? 'PARTIAL'
+        : 'COMPLETE';
 
     const manifestBody = {
       tenantId: params.tenantId,
@@ -66,6 +87,8 @@ export class ExportManifestService {
       counts,
       hashes,
       knownLimitations,
+      coverageExclusions,
+      supersedesManifestId: params.supersedesManifestId ?? null,
       legalHoldState,
       completenessState,
     };

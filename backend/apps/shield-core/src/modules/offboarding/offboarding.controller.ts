@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Optional,
+  Param,
+  Post,
+  ServiceUnavailableException,
+  UseGuards,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantOffboardingService } from './lifecycle/tenant-offboarding.service';
 import { LegalHoldService } from './legal-hold/legal-hold.service';
@@ -19,6 +28,11 @@ import {
 } from './dto/privacy-workflow.dto';
 import { RetentionPolicyService } from './retention/retention-policy.service';
 import { DeletionVerificationService } from './verification/deletion-verification.service';
+import {
+  RestoreReconciliationService,
+  ExternalRestoreAuthorityBundle,
+  SnapshotRecordItem,
+} from './restore-reconciliation/restore-reconciliation.service';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('api/v1/tenants/:tenantId/offboarding')
@@ -29,6 +43,8 @@ export class OffboardingController {
     private readonly legalHoldService: LegalHoldService,
     private readonly retentionPolicyService: RetentionPolicyService,
     private readonly verificationService: DeletionVerificationService,
+    @Optional()
+    private readonly restoreReconciliationService?: RestoreReconciliationService,
   ) {}
 
   @Post()
@@ -223,6 +239,69 @@ export class OffboardingController {
     return this.prisma.deletionAttestation.findFirst({
       where: { tenant_id: tenantId },
       orderBy: { issued_at: 'desc' },
+    });
+  }
+
+  /**
+   * Addendum 01 Scenario C (G05-02 / G08-02 / G02): Reconcile a restored snapshot
+   * against external legal-hold, erasure, delegation, and entitlement authorities
+   * before customer access or outbound jobs can be enabled.
+   */
+  @Post('restore-reconcile')
+  @RequirePermissions(PERMISSION_CODES.TENANT_OFFBOARDING_START)
+  @RequireAssurance('PASSWORD_MFA', 'FEDERATED_MFA', 'PASSKEY')
+  async reconcileRestore(
+    @Param('tenantId') tenantId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body()
+    body: {
+      snapshotId: string;
+      region: string;
+      restoredRecords: SnapshotRecordItem[];
+      externalAuthorities: ExternalRestoreAuthorityBundle;
+    },
+  ) {
+    if (!this.restoreReconciliationService) {
+      throw new ServiceUnavailableException(
+        'RestoreReconciliationService is not configured',
+      );
+    }
+    const scopedRecords = (body.restoredRecords ?? []).filter(
+      (r) => r.tenantId === tenantId,
+    );
+    return this.restoreReconciliationService.reconcileRestoredSnapshot({
+      snapshotId: body.snapshotId,
+      region: body.region,
+      restoredRecords: scopedRecords,
+      externalAuthorities: body.externalAuthorities,
+      signedOffBy: user.id,
+    });
+  }
+
+  /**
+   * Addendum 01 Scenario C: Authorized hold reviewer retrieval for restricted
+   * legal-hold records (X) after restore reconciliation — erased records (Y)
+   * and unauthorized or revoked actors are rejected.
+   */
+  @Post('restore-reconcile/:restoreId/legal-hold-retrieve')
+  @RequirePermissions(PERMISSION_CODES.LEGAL_HOLD_CREATE)
+  @RequireAssurance('PASSWORD_MFA', 'FEDERATED_MFA', 'PASSKEY')
+  async retrieveHoldRecord(
+    @Param('tenantId') tenantId: string,
+    @Param('restoreId') restoreId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: { recordId: string },
+  ) {
+    if (!this.restoreReconciliationService) {
+      throw new ServiceUnavailableException(
+        'RestoreReconciliationService is not configured',
+      );
+    }
+    return this.restoreReconciliationService.retrieveUnderLegalHold({
+      restoreId,
+      tenantId,
+      recordId: body.recordId,
+      reviewerId: user.id,
     });
   }
 }

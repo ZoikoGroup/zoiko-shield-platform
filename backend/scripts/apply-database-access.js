@@ -197,29 +197,12 @@ function policyStatements(key, entry, columns) {
   return statements;
 }
 
-async function main() {
-  const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
-  if (!url)
-    throw new Error('MIGRATION_DATABASE_URL or DATABASE_URL is required');
-  const client = new Client({
-    connectionString: url,
-    ssl: url.includes('sslmode=require')
-      ? { rejectUnauthorized: false }
-      : undefined,
-  });
-  const schemas = managedSchemas();
-  const roles = Object.keys(policy.SERVICE_ROLES);
-  const policySha = createHash('sha256')
-    .update(
-      readFileSync(
-        join(__dirname, '..', 'prisma', 'access', 'access-policy.js'),
-      ),
-    )
-    .digest('hex');
+const MAX_DEADLOCK_RETRIES = 3;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  await client.connect();
+async function applyPolicy(client, { schemas, roles, policySha }) {
+  await client.query('BEGIN');
   try {
-    await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
       'shield-database-access',
     ]);
@@ -275,6 +258,15 @@ async function main() {
     if (unclassified.length) {
       throw new Error(
         `Tables without an isolation decision (add them to prisma/access/access-policy.js): ${unclassified.sort().join(', ')}`,
+      );
+    }
+
+    // Lock all managed tables in deterministic order before REVOKE/GRANT modifies
+    // pg_class.relacl; otherwise autovacuum/autoanalyze holding ShareUpdateExclusiveLock
+    // can deadlock on pg_class when ALTER TABLE later requests AccessExclusiveLock.
+    for (const key of [...classified.keys()].sort()) {
+      await client.query(
+        `LOCK TABLE ${qualified(key)} IN ACCESS EXCLUSIVE MODE`,
       );
     }
 
@@ -391,6 +383,46 @@ async function main() {
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
+  }
+}
+
+async function main() {
+  const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
+  if (!url)
+    throw new Error('MIGRATION_DATABASE_URL or DATABASE_URL is required');
+  const client = new Client({
+    connectionString: url,
+    ssl: url.includes('sslmode=require')
+      ? { rejectUnauthorized: false }
+      : undefined,
+  });
+  const schemas = managedSchemas();
+  const roles = Object.keys(policy.SERVICE_ROLES);
+  const policySha = createHash('sha256')
+    .update(
+      readFileSync(
+        join(__dirname, '..', 'prisma', 'access', 'access-policy.js'),
+      ),
+    )
+    .digest('hex');
+
+  await client.connect();
+  try {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await applyPolicy(client, { schemas, roles, policySha });
+        return;
+      } catch (error) {
+        if (error?.code === '40P01' && attempt < MAX_DEADLOCK_RETRIES) {
+          console.warn(
+            `Deadlock detected applying database access policy (attempt ${attempt}/${MAX_DEADLOCK_RETRIES}); retrying...`,
+          );
+          await sleep(100 * attempt);
+          continue;
+        }
+        throw error;
+      }
+    }
   } finally {
     await client.end();
   }

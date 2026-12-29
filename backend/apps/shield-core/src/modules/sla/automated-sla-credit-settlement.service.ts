@@ -30,11 +30,72 @@ export interface SlaCreditSettlementResult {
   settledAt: string;
 }
 
+export interface OutageIntervalInput {
+  serviceId: string;
+  startIso: string;
+  endIso: string;
+  excluded?: boolean;
+}
+
+export interface SlaCreditBandRule {
+  /** Strictly-less-than unrounded availability threshold (e.g. 99.9). */
+  belowPercent: number;
+  creditPercent: number;
+}
+
+export interface CrossMonthOutageAssessmentInput {
+  tenantId: string;
+  contractId: string;
+  sourceRevision: string;
+  monthlyFeeUsd: number;
+  availabilityThresholdPercent: number;
+  creditBands: SlaCreditBandRule[];
+  outages: OutageIntervalInput[];
+  /** When true (default), multiple failed services on the same monthly fee do not stack credits. */
+  nonStackingOnSameFee?: boolean;
+  /** Number of breached months already recorded in the rolling 6-month window prior to this revision. */
+  priorRollingSixMonthMisses?: number;
+  originalInvoiceId?: string;
+}
+
+export interface MonthlyOutageAssessmentRow {
+  periodMonth: string; // YYYY-MM (UTC)
+  totalMonthMinutes: number;
+  outageMinutes: number;
+  /** Exact unrounded availability percentage ((total - outage) / total * 100). */
+  unroundedAvailabilityPercent: number;
+  breached: boolean;
+  approvedCreditPercent: number;
+  approvedCreditUsd: number;
+  priorPostedCreditUsd: number;
+  deltaAdjustmentUsd: number;
+  idempotentReplayNoop: boolean;
+  creditNoteLinkedToInvoiceId: string | null;
+  originalInvoiceMutated: false;
+  nonStackingApplied: boolean;
+  failedServicesCount: number;
+}
+
+export interface CrossMonthOutageSettlementReport {
+  tenantId: string;
+  contractId: string;
+  sourceRevision: string;
+  months: MonthlyOutageAssessmentRow[];
+  rollingSixMonthFailureCount: number;
+  contractReviewTriggered: boolean;
+  autoSubscriptionCancelForbidden: true;
+  totalDeltaAdjustmentUsd: number;
+}
+
 @Injectable()
 export class AutomatedSlaCreditSettlementService {
   private readonly logger = new Logger(
     AutomatedSlaCreditSettlementService.name,
   );
+  /** Tracks posted credit per `${tenantId}::${contractId}::${periodMonth}` for delta settlement. */
+  private readonly postedCreditByMonth = new Map<string, number>();
+  /** Tracks applied revisions per `${tenantId}::${contractId}::${periodMonth}::${sourceRevision}` for idempotency. */
+  private readonly appliedRevisions = new Set<string>();
 
   /**
    * Evaluates SLA commitments and emits a candidate credit event.
@@ -147,6 +208,214 @@ export class AutomatedSlaCreditSettlementService {
       autoNettingForbidden: true,
       settlementDigest,
       settledAt: new Date().toISOString(),
+    };
+  }
+
+  private unionIntervals(
+    intervals: Array<{ startMs: number; endMs: number }>,
+  ): Array<{ startMs: number; endMs: number }> {
+    const valid = intervals
+      .filter((i) => i.endMs > i.startMs)
+      .sort((a, b) => a.startMs - b.startMs);
+    if (valid.length === 0) return [];
+    const merged = [{ ...valid[0] }];
+    for (let idx = 1; idx < valid.length; idx++) {
+      const cur = valid[idx];
+      const prev = merged[merged.length - 1];
+      if (cur.startMs <= prev.endMs) {
+        prev.endMs = Math.max(prev.endMs, cur.endMs);
+      } else {
+        merged.push({ ...cur });
+      }
+    }
+    return merged;
+  }
+
+  private splitByUtcMonth(
+    intervals: Array<{ startMs: number; endMs: number }>,
+  ): Map<string, number> {
+    const minutesByMonth = new Map<string, number>();
+    for (const iv of intervals) {
+      let cursor = iv.startMs;
+      while (cursor < iv.endMs) {
+        const d = new Date(cursor);
+        const year = d.getUTCFullYear();
+        const month = d.getUTCMonth();
+        const nextMonthStart = Date.UTC(year, month + 1, 1, 0, 0, 0, 0);
+        const sliceEnd = Math.min(iv.endMs, nextMonthStart);
+        const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+        const sliceMinutes = (sliceEnd - cursor) / 60_000;
+        minutesByMonth.set(
+          monthKey,
+          (minutesByMonth.get(monthKey) ?? 0) + sliceMinutes,
+        );
+        cursor = sliceEnd;
+      }
+    }
+    return minutesByMonth;
+  }
+
+  private utcMonthTotalMinutes(periodMonth: string): number {
+    const [yearStr, monthStr] = periodMonth.split('-');
+    const year = Number(yearStr);
+    const monthIndex = Number(monthStr) - 1;
+    const start = Date.UTC(year, monthIndex, 1, 0, 0, 0, 0);
+    const end = Date.UTC(year, monthIndex + 1, 1, 0, 0, 0, 0);
+    return (end - start) / 60_000;
+  }
+
+  private evaluateBandCreditPercent(
+    unroundedAvailability: number,
+    threshold: number,
+    bands: SlaCreditBandRule[],
+  ): number {
+    if (unroundedAvailability >= threshold) return 0;
+    let best = 0;
+    for (const band of bands) {
+      if (unroundedAvailability < band.belowPercent) {
+        best = Math.max(best, band.creditPercent);
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Addendum 01 Scenario E (G12-02 / G05-03 / G08-03):
+   *  1. Unions overlapping outage intervals BEFORE splitting at UTC month boundaries.
+   *  2. Compares UNROUNDED availability against contract thresholds.
+   *  3. Enforces non-stacking across multiple failed services on the same monthly fee.
+   *  4. Recalculates rolling 6-month failure count -> triggers contract review on 3rd miss,
+   *     never auto-cancelling a subscription.
+   *  5. Applies only the approved delta against prior posting; replaying the same
+   *     sourceRevision twice yields ONE adjustment (idempotent), preserving the
+   *     original invoice immutably and linking the credit note.
+   */
+  assessCrossMonthOutagesAndSettleDelta(
+    input: CrossMonthOutageAssessmentInput,
+  ): CrossMonthOutageSettlementReport {
+    const nonStacking = input.nonStackingOnSameFee ?? true;
+    const activeOutages = input.outages.filter((o) => !o.excluded);
+
+    // Group intervals by serviceId, union per service first, then split by UTC month
+    const byService = new Map<string, Array<{ startMs: number; endMs: number }>>();
+    for (const o of activeOutages) {
+      const startMs = new Date(o.startIso).getTime();
+      const endMs = new Date(o.endIso).getTime();
+      if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+        continue;
+      }
+      const list = byService.get(o.serviceId) ?? [];
+      list.push({ startMs, endMs });
+      byService.set(o.serviceId, list);
+    }
+
+    const perServiceByMonth = new Map<string, Map<string, number>>();
+    const allMonths = new Set<string>();
+    for (const [serviceId, rawIntervals] of byService.entries()) {
+      const merged = this.unionIntervals(rawIntervals);
+      const monthMap = this.splitByUtcMonth(merged);
+      perServiceByMonth.set(serviceId, monthMap);
+      for (const m of monthMap.keys()) allMonths.add(m);
+    }
+
+    const sortedMonths = [...allMonths].sort();
+    const months: MonthlyOutageAssessmentRow[] = [];
+    let breachedMonthsInRevision = 0;
+    let totalDeltaAdjustmentUsd = 0;
+
+    for (const periodMonth of sortedMonths) {
+      const totalMonthMinutes = this.utcMonthTotalMinutes(periodMonth);
+      let maxOutageMinutes = 0;
+      let highestBandPercent = 0;
+      let stackedBandPercent = 0;
+      let failedServicesCount = 0;
+
+      for (const monthMap of perServiceByMonth.values()) {
+        const svcOutageMinutes = monthMap.get(periodMonth) ?? 0;
+        if (svcOutageMinutes > maxOutageMinutes) {
+          maxOutageMinutes = svcOutageMinutes;
+        }
+        const svcAvail =
+          ((totalMonthMinutes - svcOutageMinutes) / totalMonthMinutes) * 100;
+        const svcCreditPct = this.evaluateBandCreditPercent(
+          svcAvail,
+          input.availabilityThresholdPercent,
+          input.creditBands,
+        );
+        if (svcCreditPct > 0) {
+          failedServicesCount += 1;
+          highestBandPercent = Math.max(highestBandPercent, svcCreditPct);
+          stackedBandPercent += svcCreditPct;
+        }
+      }
+
+      const unroundedAvailabilityPercent =
+        ((totalMonthMinutes - maxOutageMinutes) / totalMonthMinutes) * 100;
+      const approvedCreditPercent = nonStacking
+        ? highestBandPercent
+        : Math.min(100, stackedBandPercent);
+      const breached = approvedCreditPercent > 0;
+      if (breached) breachedMonthsInRevision += 1;
+
+      const approvedCreditUsd = Number(
+        ((input.monthlyFeeUsd * approvedCreditPercent) / 100).toFixed(2),
+      );
+
+      const monthKey = `${input.tenantId}::${input.contractId}::${periodMonth}`;
+      const revKey = `${monthKey}::${input.sourceRevision}`;
+      const priorPostedCreditUsd = this.postedCreditByMonth.get(monthKey) ?? 0;
+
+      let deltaAdjustmentUsd = 0;
+      let idempotentReplayNoop = false;
+
+      if (this.appliedRevisions.has(revKey)) {
+        idempotentReplayNoop = true;
+        deltaAdjustmentUsd = 0;
+      } else {
+        this.appliedRevisions.add(revKey);
+        deltaAdjustmentUsd = Number(
+          (approvedCreditUsd - priorPostedCreditUsd).toFixed(2),
+        );
+        if (deltaAdjustmentUsd !== 0) {
+          this.postedCreditByMonth.set(monthKey, approvedCreditUsd);
+        }
+      }
+
+      totalDeltaAdjustmentUsd = Number(
+        (totalDeltaAdjustmentUsd + deltaAdjustmentUsd).toFixed(2),
+      );
+
+      months.push({
+        periodMonth,
+        totalMonthMinutes,
+        outageMinutes: maxOutageMinutes,
+        unroundedAvailabilityPercent,
+        breached,
+        approvedCreditPercent,
+        approvedCreditUsd,
+        priorPostedCreditUsd,
+        deltaAdjustmentUsd,
+        idempotentReplayNoop,
+        creditNoteLinkedToInvoiceId:
+          deltaAdjustmentUsd !== 0 ? (input.originalInvoiceId ?? null) : null,
+        originalInvoiceMutated: false,
+        nonStackingApplied: nonStacking && failedServicesCount > 1,
+        failedServicesCount,
+      });
+    }
+
+    const rollingSixMonthFailureCount =
+      (input.priorRollingSixMonthMisses ?? 0) + breachedMonthsInRevision;
+
+    return {
+      tenantId: input.tenantId,
+      contractId: input.contractId,
+      sourceRevision: input.sourceRevision,
+      months,
+      rollingSixMonthFailureCount,
+      contractReviewTriggered: rollingSixMonthFailureCount >= 3,
+      autoSubscriptionCancelForbidden: true,
+      totalDeltaAdjustmentUsd,
     };
   }
 }

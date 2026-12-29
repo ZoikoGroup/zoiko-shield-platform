@@ -158,8 +158,10 @@ export default function PricingPage() {
           Outcome-Driven Security Plans
         </h1>
         <p className="text-slate-400 text-base leading-relaxed">
-          Every plan is quoted per customer while the price book is approved (ADR-06). We eliminate perverse security incentives:
-          your billing <span className="text-cyan-300 font-semibold">never increases</span> during alert storms, incident surges, or deep forensic investigations.
+          Every plan is quoted per customer while the price book is approved (ADR-06).{" "}
+          <span className="text-cyan-300 font-semibold">
+            Your order specifies included capacity, thresholds and any overage charges.
+          </span>
         </p>
 
         {/* Annual / Monthly Toggle */}
@@ -327,14 +329,14 @@ export default function PricingPage() {
                         : "Custom / SOW Bound"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-slate-300">
+                  <div className="flex items-center justify-between text-slate-300 gap-2">
                     <span className="text-slate-500">Evidence Retention:</span>
-                    <span className="font-semibold text-slate-200">
+                    <span className="font-semibold text-slate-200 text-right">
                       {plan.allocations?.retentionDays != null
                         ? plan.allocations.retentionDays >= 365
-                          ? `${plan.allocations.retentionDays / 365} Years`
-                          : `${plan.allocations.retentionDays} Days`
-                        : "90 Days"}
+                          ? `${plan.allocations.retentionDays / 365} Years (Order Form Bound)`
+                          : `${plan.allocations.retentionDays} Days (Order Form Bound)`
+                        : "Retention depends on the selected service, data category and agreed schedule."}
                     </span>
                   </div>
                 </div>
@@ -457,8 +459,8 @@ export default function PricingPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <label className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between cursor-pointer hover:border-slate-700 transition-colors">
                 <div className="space-y-0.5">
-                  <span className="text-xs font-semibold text-slate-200 block">Priority Managed Defense (MDR)</span>
-                  <span className="text-[11px] text-slate-400">Order-form bound governed response & triage</span>
+                  <span className="text-xs font-semibold text-slate-200 block">Governed Detection &amp; Triage Scope</span>
+                  <span className="text-[11px] text-slate-400">Separately scoped under an approved Order Form; no unapproved MDR commitment</span>
                 </div>
                 <input
                   type="checkbox"
@@ -492,7 +494,7 @@ export default function PricingPage() {
               </span>
             </div>
             <div className="text-[10px] font-mono text-slate-400 bg-slate-900/80 px-2.5 py-1.5 rounded border border-slate-800 leading-normal">
-              ℹ️ <span className="text-slate-300 font-semibold">Invariant C02:</span> Sizing guidance estimate only. Binding terms and service scopes require an approved Order Form.
+              ℹ️ <span className="text-slate-300 font-semibold">Invariant C02 (Indicative Estimate Only):</span> Saved or shared estimates remain non-binding and never convert into an order, guaranteed cap, or contracted unit rule without commercial approval.
             </div>
 
             {(() => {

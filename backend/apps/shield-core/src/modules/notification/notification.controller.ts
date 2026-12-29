@@ -5,10 +5,12 @@ import {
   Controller,
   Get,
   Headers,
+  Optional,
   Param,
   Patch,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -26,6 +28,10 @@ import {
   EmailRenderInput,
 } from './templates/production-email-template.engine';
 import { EmailChannelService } from './channels/email-channel.service';
+import {
+  IncidentBreachNotificationService,
+  BreachJurisdiction,
+} from './breach-clock/incident-breach-notification.service';
 import { boundedTake } from '../../../../../libs/database/src';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -37,6 +43,8 @@ export class NotificationController {
     private readonly preferenceService: NotificationPreferenceService,
     private readonly templateEngine: ProductionEmailTemplateEngine,
     private readonly emailChannel: EmailChannelService,
+    @Optional()
+    private readonly incidentBreachService?: IncidentBreachNotificationService,
   ) {}
 
   @Get('notifications')
@@ -413,5 +421,81 @@ export class NotificationController {
       where: { id, tenant_id: requireTenantId(tenantId) },
       include: { acknowledgements: true },
     });
+  }
+
+  /**
+   * Addendum 01 Scenario D (G05-03 / G02 / G11-01): Open a multi-tenant breach
+   * notification incident with independent per-tenant jurisdiction clocks.
+   */
+  @Post('notifications/breach-incidents')
+  openBreachIncident(
+    @Headers('x-tenant-id') tenantId: string,
+    @Body()
+    body: {
+      incidentId?: string;
+      rehearsalMode?: boolean;
+      jurisdiction: BreachJurisdiction;
+      detectedAtIso: string;
+      clockStartReasoning: string;
+    },
+  ) {
+    if (!this.incidentBreachService) {
+      throw new ServiceUnavailableException(
+        'IncidentBreachNotificationService is not configured',
+      );
+    }
+    const tid = requireTenantId(tenantId);
+    return this.incidentBreachService.openIncident({
+      incidentId: body.incidentId,
+      rehearsalMode: body.rehearsalMode ?? false,
+      initialTenant: {
+        tenantId: tid,
+        jurisdiction: body.jurisdiction,
+        detectedAtIso: body.detectedAtIso,
+        clockStartReasoning: body.clockStartReasoning,
+      },
+    });
+  }
+
+  @Post('notifications/breach-incidents/:incidentId/awareness')
+  recordBreachAwareness(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('incidentId') incidentId: string,
+    @Body() body: { awarenessAtIso: string; reasoning: string },
+  ) {
+    if (!this.incidentBreachService) {
+      throw new ServiceUnavailableException(
+        'IncidentBreachNotificationService is not configured',
+      );
+    }
+    return this.incidentBreachService.recordProcessorAwareness({
+      incidentId,
+      tenantId: requireTenantId(tenantId),
+      awarenessAtIso: body.awarenessAtIso,
+      reasoning: body.reasoning,
+    });
+  }
+
+  @Get('notifications/breach-incidents/:incidentId/clock')
+  getBreachClock(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('incidentId') incidentId: string,
+  ) {
+    if (!this.incidentBreachService) {
+      throw new ServiceUnavailableException(
+        'IncidentBreachNotificationService is not configured',
+      );
+    }
+    const tid = requireTenantId(tenantId);
+    const clock = this.incidentBreachService.getTenantClock(incidentId, tid);
+    if (!clock) {
+      throw new NotFoundException(
+        `No breach clock for tenant in incident '${incidentId}'`,
+      );
+    }
+    return {
+      clock,
+      notices: this.incidentBreachService.getTenantNotices(incidentId, tid),
+    };
   }
 }

@@ -27,6 +27,33 @@ export interface CapabilityDomainSummary {
   items: CapabilityItem[];
 }
 
+export interface MaintenanceWindow {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  region?: string;
+}
+
+export interface PublicServiceHealthSnapshot {
+  scope: 'PUBLIC_PLATFORM_HEALTH';
+  overallStatus: 'Operational' | 'Degraded' | 'Status unavailable';
+  freshnessState: 'FRESH' | 'STALE' | 'UNAVAILABLE';
+  ingestionHealth: string;
+  detectionHealth: string;
+  aiAvailability: string;
+  actionSimulationHealth: string;
+  evidenceLedgerHealth: string;
+  anchorHealth: string;
+  notificationHealth: string;
+  openAlerts: number | null;
+  upcomingMaintenance: MaintenanceWindow[];
+  expiredMaintenanceSuppressedCount: number;
+  lastCheckedAt: string;
+  feedVerifiedAt: string | null;
+  limitations: string[];
+}
+
 export interface PublicServiceDefinition {
   serviceId: string;
   serviceName: string;
@@ -95,10 +122,10 @@ export class CapabilityStatusService {
     },
     {
       serviceId: 'SVC-05',
-      serviceName: 'Managed Detection & Threat Triage (MDR)',
+      serviceName: 'Detection & Threat Triage',
       category: 'Security Operations',
       publicOutcomeDescription:
-        'Real-time threat detection rule engine, alert deduplication, anomaly scoring, and automated case timeline aggregation.',
+        'Real-time threat detection rule engine, alert deduplication, anomaly scoring, and automated case timeline aggregation. Separately scoped human managed operations require an approved Order Form.',
       status: 'CORE',
       substantiatingComponents: ['shield-core', 'shield-ingest'],
       includedCapabilities: ['CAP-DETECT-01', 'CAP-DETECT-02', 'CAP-CASE-01'],
@@ -561,5 +588,118 @@ export class CapabilityStatusService {
       return false;
     }
     return activeFrameworks.some((a) => normalized.includes(a));
+  }
+
+  /**
+   * Addendum 01 §02 (G01-03 / G05-01): Reconcile public status freshness and
+   * automatically expire elapsed maintenance windows against the server UTC clock.
+   * When feed freshness cannot be established, fail closed to "Status unavailable".
+   */
+  evaluatePublicServiceHealth(options?: {
+    now?: Date;
+    feedVerifiedAt?: Date | string | null;
+    maxFreshnessMs?: number;
+    maxFutureSkewMs?: number;
+    maintenanceWindows?: MaintenanceWindow[];
+    componentHealth?: Partial<
+      Record<
+        | 'ingestionHealth'
+        | 'detectionHealth'
+        | 'aiAvailability'
+        | 'actionSimulationHealth'
+        | 'evidenceLedgerHealth'
+        | 'anchorHealth'
+        | 'notificationHealth',
+        string
+      >
+    >;
+  }): PublicServiceHealthSnapshot {
+    const now = options?.now ?? new Date();
+    const maxFreshnessMs = options?.maxFreshnessMs ?? 15 * 60 * 1000;
+    const maxFutureSkewMs = options?.maxFutureSkewMs ?? 60 * 1000;
+    const rawWindows = options?.maintenanceWindows ?? [];
+
+    const upcomingMaintenance: MaintenanceWindow[] = [];
+    let expiredMaintenanceSuppressedCount = 0;
+
+    for (const w of rawWindows) {
+      const endsAtMs = new Date(w.endsAt).getTime();
+      if (Number.isNaN(endsAtMs) || endsAtMs <= now.getTime()) {
+        expiredMaintenanceSuppressedCount += 1;
+      } else {
+        upcomingMaintenance.push(w);
+      }
+    }
+
+    const verifiedDate =
+      options?.feedVerifiedAt instanceof Date
+        ? options.feedVerifiedAt
+        : typeof options?.feedVerifiedAt === 'string' &&
+            options.feedVerifiedAt.trim().length > 0
+          ? new Date(options.feedVerifiedAt)
+          : null;
+
+    const verifiedMs = verifiedDate ? verifiedDate.getTime() : Number.NaN;
+    const isFresh =
+      verifiedDate !== null &&
+      !Number.isNaN(verifiedMs) &&
+      now.getTime() - verifiedMs <= maxFreshnessMs &&
+      verifiedMs - now.getTime() <= maxFutureSkewMs;
+
+    const limitations: string[] = [];
+    if (!isFresh) {
+      limitations.push(
+        verifiedDate === null || Number.isNaN(verifiedMs)
+          ? 'Status unavailable: live telemetry freshness feed has not been verified.'
+          : 'Status unavailable: status feed freshness expired or clock skew exceeded threshold.',
+      );
+    }
+
+    const comp = isFresh ? (options?.componentHealth ?? {}) : {};
+    const statuses = {
+      ingestionHealth: comp.ingestionHealth ?? 'UNKNOWN',
+      detectionHealth: comp.detectionHealth ?? 'UNKNOWN',
+      aiAvailability: comp.aiAvailability ?? 'UNKNOWN',
+      actionSimulationHealth: comp.actionSimulationHealth ?? 'UNKNOWN',
+      evidenceLedgerHealth: comp.evidenceLedgerHealth ?? 'UNKNOWN',
+      anchorHealth: comp.anchorHealth ?? 'UNKNOWN',
+      notificationHealth: comp.notificationHealth ?? 'UNKNOWN',
+    };
+
+    const statusValues = Object.values(statuses);
+    const hasUnknown = statusValues.some((s) => s === 'UNKNOWN');
+    const hasDegraded = statusValues.some(
+      (s) => s !== 'HEALTHY' && s !== 'UNKNOWN',
+    );
+
+    const overallStatus: 'Operational' | 'Degraded' | 'Status unavailable' =
+      !isFresh || hasUnknown
+        ? 'Status unavailable'
+        : hasDegraded
+          ? 'Degraded'
+          : 'Operational';
+
+    const freshnessState: 'FRESH' | 'STALE' | 'UNAVAILABLE' =
+      verifiedDate === null || Number.isNaN(verifiedMs)
+        ? 'UNAVAILABLE'
+        : isFresh
+          ? 'FRESH'
+          : 'STALE';
+
+    return {
+      scope: 'PUBLIC_PLATFORM_HEALTH',
+      overallStatus,
+      freshnessState,
+      ...statuses,
+      openAlerts: null,
+      upcomingMaintenance,
+      expiredMaintenanceSuppressedCount,
+      lastCheckedAt: now.toISOString(),
+      feedVerifiedAt:
+        verifiedDate && !Number.isNaN(verifiedMs)
+          ? verifiedDate.toISOString()
+          : null,
+      limitations,
+    };
   }
 }

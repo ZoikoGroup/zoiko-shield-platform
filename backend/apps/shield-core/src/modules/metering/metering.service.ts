@@ -433,4 +433,168 @@ export class MeteringService {
     });
     return { root, corrections };
   }
+
+  /**
+   * Addendum 01 Scenario F (G12-01 / G12-02):
+   * Evaluates billable quantities under separate unique eligible sensor & user
+   * counting rules, pins evaluation to the accepted order's catalog version across
+   * later catalog changes, and routes missing catalog versions to manual review
+   * while retaining all raw telemetry immutably.
+   */
+  evaluateSeparateUnitMetering(params: {
+    tenantId: string;
+    orderId: string;
+    acceptedCatalogVersionId: string | null | undefined;
+    availableCatalogVersions: Record<
+      string,
+      {
+        unitRule: 'SEPARATE_UNIQUE_SENSOR_AND_USER';
+        sensorUnitPriceUsd: number;
+        userUnitPriceUsd: number;
+      }
+    >;
+    periodStartIso: string;
+    periodEndIso: string;
+    sensorObservations: Array<{
+      sensorId: string;
+      eligible: boolean;
+      occurredAtIso: string;
+    }>;
+    userObservations: Array<{
+      userId: string;
+      eligible: boolean;
+      occurredAtIso: string;
+    }>;
+    /** Late asset-to-user relationships (e.g. U1 <-> S1). Under separate-unit terms these change neither count. */
+    assetUserLinks?: Array<{
+      userId: string;
+      sensorId: string;
+      linkedAtIso: string;
+    }>;
+  }): {
+    tenantId: string;
+    orderId: string;
+    pinnedCatalogVersionId: string | null;
+    status: 'RATED' | 'ROUTED_TO_REVIEW';
+    reviewReason: string | null;
+    autoSubstitutedNewerCatalog: false;
+    telemetryRetainedCount: number;
+    uniqueEligibleSensorCount: number;
+    uniqueEligibleUserCount: number;
+    assetUserLinksRecorded: number;
+    ratedAmountUsd: number | null;
+  } {
+    const startMs = new Date(params.periodStartIso).getTime();
+    const endMs = new Date(params.periodEndIso).getTime();
+
+    const uniqueSensors = new Set<string>();
+    for (const s of params.sensorObservations) {
+      const ts = new Date(s.occurredAtIso).getTime();
+      if (s.eligible && ts >= startMs && ts < endMs) {
+        uniqueSensors.add(s.sensorId);
+      }
+    }
+
+    const uniqueUsers = new Set<string>();
+    for (const u of params.userObservations) {
+      const ts = new Date(u.occurredAtIso).getTime();
+      if (u.eligible && ts >= startMs && ts < endMs) {
+        uniqueUsers.add(u.userId);
+      }
+    }
+
+    const telemetryRetainedCount =
+      params.sensorObservations.length + params.userObservations.length;
+    const pinnedVersionId = params.acceptedCatalogVersionId ?? null;
+    const catalogSpec = pinnedVersionId
+      ? params.availableCatalogVersions[pinnedVersionId]
+      : undefined;
+
+    if (!pinnedVersionId || !catalogSpec) {
+      return {
+        tenantId: params.tenantId,
+        orderId: params.orderId,
+        pinnedCatalogVersionId: pinnedVersionId,
+        status: 'ROUTED_TO_REVIEW',
+        reviewReason: 'MISSING_ACCEPTED_ORDER_CATALOG_VERSION',
+        autoSubstitutedNewerCatalog: false,
+        telemetryRetainedCount,
+        uniqueEligibleSensorCount: uniqueSensors.size,
+        uniqueEligibleUserCount: uniqueUsers.size,
+        assetUserLinksRecorded: params.assetUserLinks?.length ?? 0,
+        ratedAmountUsd: null,
+      };
+    }
+
+    const ratedAmountUsd = Number(
+      (
+        uniqueSensors.size * catalogSpec.sensorUnitPriceUsd +
+        uniqueUsers.size * catalogSpec.userUnitPriceUsd
+      ).toFixed(2),
+    );
+
+    return {
+      tenantId: params.tenantId,
+      orderId: params.orderId,
+      pinnedCatalogVersionId: pinnedVersionId,
+      status: 'RATED',
+      reviewReason: null,
+      autoSubstitutedNewerCatalog: false,
+      telemetryRetainedCount,
+      uniqueEligibleSensorCount: uniqueSensors.size,
+      uniqueEligibleUserCount: uniqueUsers.size,
+      assetUserLinksRecorded: params.assetUserLinks?.length ?? 0,
+      ratedAmountUsd,
+    };
+  }
+
+  /**
+   * Addendum 01 Scenario F: Compare estimate, invoice preview, and entitlement
+   * decision outputs on identical inputs for strict commercial parity.
+   */
+  verifyCommercialSurfaceParity(params: {
+    estimate: {
+      catalogVersionId: string;
+      sensors: number;
+      users: number;
+      totalUsd: number;
+    };
+    invoicePreview: {
+      catalogVersionId: string;
+      sensors: number;
+      users: number;
+      totalUsd: number;
+    };
+    entitlementDecision: {
+      catalogVersionId: string;
+      sensors: number;
+      users: number;
+    };
+  }): { parityVerified: boolean; mismatches: string[] } {
+    const mismatches: string[] = [];
+    if (
+      params.estimate.catalogVersionId !==
+        params.invoicePreview.catalogVersionId ||
+      params.estimate.catalogVersionId !==
+        params.entitlementDecision.catalogVersionId
+    ) {
+      mismatches.push('CATALOG_VERSION_MISMATCH');
+    }
+    if (
+      params.estimate.sensors !== params.invoicePreview.sensors ||
+      params.estimate.sensors !== params.entitlementDecision.sensors
+    ) {
+      mismatches.push('SENSOR_COUNT_MISMATCH');
+    }
+    if (
+      params.estimate.users !== params.invoicePreview.users ||
+      params.estimate.users !== params.entitlementDecision.users
+    ) {
+      mismatches.push('USER_COUNT_MISMATCH');
+    }
+    if (params.estimate.totalUsd !== params.invoicePreview.totalUsd) {
+      mismatches.push('TOTAL_AMOUNT_MISMATCH');
+    }
+    return { parityVerified: mismatches.length === 0, mismatches };
+  }
 }

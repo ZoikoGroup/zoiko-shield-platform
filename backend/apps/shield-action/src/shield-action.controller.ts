@@ -38,6 +38,8 @@ import {
   SimulateWasmPlaybookDto,
   SynthesizeRollbackDto,
 } from './simulation/dto/wasm-playbook.dto';
+import { ReconciliationService } from './reconciliation/reconciliation.service';
+import type { ProviderObservationInput } from './reconciliation/reconciliation.service';
 
 export class IssueFido2ChallengeDto implements Fido2ChallengeRequest {
   tenantId!: string;
@@ -241,6 +243,8 @@ export class ShieldActionController {
     private readonly edrBrokerService?: CertifiedEdrBrokerService,
     @Optional()
     private readonly wasmSandboxService?: WasmPlaybookSandboxService,
+    @Optional()
+    private readonly reconciliationService?: ReconciliationService,
   ) {}
 
   @Get()
@@ -789,5 +793,36 @@ export class ShieldActionController {
       };
     }
     return this.wasmSandboxService.synthesizeRollbackPlan(body);
+  }
+
+  // --- Addendum 01 Scenario B (G04-03 / G07-03): Provider Observation Reconciliation ---
+
+  @UseGuards(InternalAuthGuard)
+  @Post('api/v1/action/reconciliation/observations')
+  recordProviderObservation(@Body() body: ProviderObservationInput) {
+    if (!this.reconciliationService) {
+      return {
+        status: 'UNAVAILABLE',
+        message: 'ReconciliationService is not configured in this environment',
+      };
+    }
+    return this.reconciliationService.recordProviderObservation(body);
+  }
+
+  @UseGuards(InternalAuthGuard)
+  @Get('api/v1/action/reconciliation/observations/:actionCommandId')
+  getProviderObservationHistory(
+    @Param('actionCommandId') actionCommandId: string,
+    @Query('tenantId') tenantId: string,
+  ) {
+    if (!this.reconciliationService) {
+      return { data: [] };
+    }
+    return {
+      data: this.reconciliationService.getObservationHistory(
+        tenantId,
+        actionCommandId,
+      ),
+    };
   }
 }

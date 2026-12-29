@@ -46,3 +46,10 @@ In-repo application metadata, `robots.txt`, `sitemap.xml`, and UI claims are now
 1. **Homepage & `/about` (W01, W02):** Remove or substantiate unverified customer logos/counts (`500+`, `40+`, `12M+`), `"zero-latency autonomous defense"`, `50 PB/day`, `18,450 edge nodes`, and `120 Tbps`; confirm canonical About URL for a 301 redirect from `/about`.
 2. **Status Page (W04):** Remove stale Jan 2026 fixtures and any `status.zolko.com` references.
 3. **Parent Site & Directories (W13):** Align `zoikotech.com` product pages, replace any `"Create Next App"` titles on external sites, and update G2, SourceForge, and Trustpilot listings.
+
+---
+
+## 5. Addendum 01 Closure Actions (`ZS-ENG-REC-001 / ADDENDUM 01`, 28 Dec 2026)
+- **Security / Web (`G02 / G11-01`):** Preserve observed external Support Center snapshots, remove anonymous display of tenant profiles/integrations/pending reviews, verify provenance (synthetic vs. real incident), and reconcile external status feed/cache against the elapsed `January 28, 2026` maintenance window (`G01-03 / G05-01`).
+- **Legal / Product (`G01-01 / G01-02 / G12-01`):** Verify regional Trust Center assurance scope/issuer/reporting period before cross-market reuse; ratify signed unit-counting rules, 45 CFR § 164.316(b) 6-year documentation scope (not general HIPAA 7-year log retention), and DORA Art. 30 / GDPR Art. 33 / UK ICO contractual schedules.
+- **Finance / SRE / Release Authority (`G05-02/03 / G12-02`):** Execute isolated-cell restore drill measurements for Scenario C, independent Finance sign-off on Scenarios E & F credit/margin impact, and complete all `8/8` G1 approvals bound to the release build digest.
