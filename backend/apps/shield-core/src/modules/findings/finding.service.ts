@@ -333,6 +333,118 @@ export class FindingService {
       ],
     };
   }
+
+  /**
+   * Addendum 01 Scenario B (G04-03 / G07-03): Apply a provider reconciliation
+   * observation to an exposure finding.
+   *  - REVERSED reopens a RESOLVED finding to TRIAGED once (idempotent on repeat).
+   *  - STALE_OBSERVATION_IGNORED (late T1 after T2) can never re-close an open finding.
+   *  - UNRESOLVED keeps/moves the finding into IN_REVIEW and requests a fresh readback.
+   */
+  async applyProviderReconciliationObservation(params: {
+    tenantId: string;
+    findingId: string;
+    actionCommandId: string;
+    actionReceiptId: string;
+    reconciliationResult:
+      | 'VERIFIED'
+      | 'REVERSED'
+      | 'STALE_OBSERVATION_IGNORED'
+      | 'UNRESOLVED';
+    observedAt: string | Date;
+    reason: string;
+  }): Promise<{
+    findingId: string;
+    previousStatus: string;
+    currentStatus: string;
+    reopened: boolean;
+    reclosed: boolean;
+    requiresFreshObservation: boolean;
+  }> {
+    const prismaAny = this.prisma as any;
+    const finding = await prismaAny.finding?.findFirst?.({
+      where: { id: params.findingId, tenant_id: params.tenantId },
+    });
+    if (!finding) {
+      throw new NotFoundException(`Finding '${params.findingId}' not found`);
+    }
+
+    const previousStatus: string = finding.status;
+
+    if (params.reconciliationResult === 'STALE_OBSERVATION_IGNORED') {
+      return {
+        findingId: finding.id,
+        previousStatus,
+        currentStatus: previousStatus,
+        reopened: false,
+        reclosed: false,
+        requiresFreshObservation: false,
+      };
+    }
+
+    if (params.reconciliationResult === 'UNRESOLVED') {
+      const nextStatus =
+        previousStatus === 'RESOLVED' ? 'TRIAGED' : 'IN_REVIEW';
+      await prismaAny.finding.update({
+        where: { id: finding.id },
+        data: { status: nextStatus },
+      });
+      return {
+        findingId: finding.id,
+        previousStatus,
+        currentStatus: nextStatus,
+        reopened: previousStatus === 'RESOLVED',
+        reclosed: false,
+        requiresFreshObservation: true,
+      };
+    }
+
+    if (params.reconciliationResult === 'REVERSED') {
+      if (previousStatus === 'RESOLVED') {
+        await prismaAny.finding.update({
+          where: { id: finding.id },
+          data: {
+            status: 'TRIAGED',
+            last_confirmed_at: new Date(params.observedAt),
+          },
+        });
+        return {
+          findingId: finding.id,
+          previousStatus,
+          currentStatus: 'TRIAGED',
+          reopened: true,
+          reclosed: false,
+          requiresFreshObservation: false,
+        };
+      }
+      // Already reopened/open -> idempotent no-op (never reopen twice)
+      return {
+        findingId: finding.id,
+        previousStatus,
+        currentStatus: previousStatus,
+        reopened: false,
+        reclosed: false,
+        requiresFreshObservation: false,
+      };
+    }
+
+    // VERIFIED (fresh, non-stale T1 confirmation)
+    await prismaAny.finding.update({
+      where: { id: finding.id },
+      data: {
+        status: 'RESOLVED',
+        last_confirmed_at: new Date(params.observedAt),
+      },
+    });
+    return {
+      findingId: finding.id,
+      previousStatus,
+      currentStatus: 'RESOLVED',
+      reopened: false,
+      reclosed: previousStatus !== 'RESOLVED',
+      requiresFreshObservation: false,
+    };
+  }
 }
 
 function countBy<T>(

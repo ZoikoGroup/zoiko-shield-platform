@@ -75,3 +75,18 @@ An independent code-level verification of `HEAD` (`1bd48ff`) against `ZS-TRUST-0
 ### Release & Rollback Recommendation (C4 / C5)
 - **Recommendation:** **CONDITIONAL HOLD FOR PRODUCTION LIVE ACTIONS / READY FOR STAGING INTEGRATION & G1 EVIDENCE COLLECTION.** All in-repo code, security, verifier, and publish-gate checks are green, with zero destructive database migrations and all live-response / deferred-pack flags strictly fail-closed (`ENABLE_LIVE_ACTIONS=false`, `ENABLE_DEFERRED_SECTOR_PACKS=false`).
 - **Rollback Plan:** All changes are backward-compatible and non-destructive (legacy `:token` invitation routes preserved alongside new body-based routes; zero schema drops). Any individual file or commit can be cleanly reverted via `git checkout -- <path>` or `git revert <sha>` without data migration rollback.
+
+---
+
+## 5. Addendum 01 Closure Update (`ZS-ENG-REC-001 / ADDENDUM 01`, 2026-12-29)
+
+All five implementation phases of `ZS-ENG-REC-001 / ADDENDUM 01` were implemented inside existing service modules and wired into authenticated/internal HTTP controllers with full OpenAPI coverage:
+- **§02 & §07 Public Copy, Pricing & Status Freshness:** Approved overage and retention copy in `frontend/src/app/pricing/page.tsx`, indicative-only estimator qualification, neutral `SVC-05` naming, automatic UTC expiry of elapsed maintenance windows + `"Status unavailable"` fail-closed health in `CapabilityStatusService` / `/trust`, and `CLM-011/012/013` enforced in `claim-register.json`.
+- **§08 Revision & Idempotency Envelope:** Shared `RevisedDecisionEnvelope` and `RevisionIdempotencyGuard` in `backend/libs/contracts/src/revision-envelope.ts`.
+- **Scenarios A–F (Services + HTTP Controllers + OpenAPI):**
+  - **Scenario A:** Half-open `[start, end)` coverage gaps, idempotent partial-recovery replay subtraction (`externalActionsTriggered: 0`), immutable export snapshots (`TelemetryReconciliationService`, `NormalizationController`, `ReplayEngineService`, `ExportManifestService`), and tenant-scoped AI summary invalidation (`AiOutputService`, `AiOutputController`).
+  - **Scenario B:** Monotonic provider observation ordering (`T1`/`T2`/late-`T1`/ambiguous `UNRESOLVED`, zero retries, no reused approvals) in `ReconciliationService` / `ShieldActionController`, and one-time exposure reopen in `FindingService` / `FindingsController`.
+  - **Scenario C:** Fail-closed post-restore external-authority reconciliation gate (`RestoreReconciliationService` / `OffboardingController`) restricting legal-hold `X` to authorized reviewers and suppressing erased `Y`.
+  - **Scenario D:** Independent per-tenant/jurisdiction breach clocks, failed-primary fallback escalation, linked phased notices, cross-tenant leak blocking, and rehearsal suppression (`IncidentBreachNotificationService` / `NotificationController`).
+  - **Scenario E:** Union-before-UTC-month-split outage calculator, unrounded availability, non-stacking multi-service cap, rolling 6-month contract-review flag (no auto-cancel), and idempotent delta credit-note settlement (`AutomatedSlaCreditSettlementService` / `ServiceCreditController`).
+  - **Scenario F:** Separate unique sensor & user metering unaffected by late asset-user correlation, accepted-order catalog version pinning with missing-version review routing, and commercial surface parity (`MeteringService` / `MeteringController`).

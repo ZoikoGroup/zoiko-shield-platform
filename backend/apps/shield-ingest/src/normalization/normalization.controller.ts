@@ -7,8 +7,11 @@ import {
   Headers,
   Body,
   HttpStatus,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { NormalizationService } from './normalization.service';
+import { TelemetryReconciliationService } from '../ingestion/telemetry-reconciliation.service';
 import { requireTenantId } from '../security/tenant-context';
 import { boundedTake } from '../../../../libs/database/src';
 
@@ -19,7 +22,11 @@ export class ReplayQueryDto {
 
 @Controller('api/v1')
 export class NormalizationController {
-  constructor(private readonly normalizationService: NormalizationService) {}
+  constructor(
+    private readonly normalizationService: NormalizationService,
+    @Optional()
+    private readonly telemetryReconciliation?: TelemetryReconciliationService,
+  ) {}
 
   /**
    * GET /api/v1/events
@@ -120,6 +127,116 @@ export class NormalizationController {
       statusCode: HttpStatus.OK,
       message: 'Event replay execution completed',
       data: result,
+    };
+  }
+
+  /**
+   * Addendum 01 Scenario A (G06-03 / G09): Record a half-open `[startIso, endIso)` feed gap.
+   */
+  @Post('events/coverage-gaps')
+  recordCoverageGap(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Body()
+    body: {
+      connectorId: string;
+      startIso: string;
+      endIso: string;
+      reason?: string;
+    },
+  ) {
+    if (!this.telemetryReconciliation) {
+      throw new ServiceUnavailableException(
+        'TelemetryReconciliationService is not configured',
+      );
+    }
+    const tenantId = requireTenantId(headerTenantId);
+    return {
+      statusCode: HttpStatus.CREATED,
+      data: this.telemetryReconciliation.recordCoverageGap(
+        tenantId,
+        body.connectorId,
+        body.startIso,
+        body.endIso,
+        body.reason,
+      ),
+    };
+  }
+
+  @Get('events/coverage-gaps')
+  getCoverageGaps(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Query('connectorId') connectorId: string,
+  ) {
+    if (!this.telemetryReconciliation) {
+      return { statusCode: HttpStatus.OK, data: [] };
+    }
+    const tenantId = requireTenantId(headerTenantId);
+    return {
+      statusCode: HttpStatus.OK,
+      data: this.telemetryReconciliation.getMissingCoverageIntervals(
+        tenantId,
+        connectorId,
+      ),
+    };
+  }
+
+  @Post('events/coverage-gaps/partial-replay')
+  applyPartialRecoveryReplay(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Body()
+    body: {
+      connectorId: string;
+      startIso: string;
+      endIso: string;
+      sourceEventIds: string[];
+    },
+  ) {
+    if (!this.telemetryReconciliation) {
+      throw new ServiceUnavailableException(
+        'TelemetryReconciliationService is not configured',
+      );
+    }
+    const tenantId = requireTenantId(headerTenantId);
+    return {
+      statusCode: HttpStatus.OK,
+      data: this.telemetryReconciliation.applyPartialRecoveryReplay({
+        tenantId,
+        connectorId: body.connectorId,
+        startIso: body.startIso,
+        endIso: body.endIso,
+        sourceEventIds: body.sourceEventIds ?? [],
+      }),
+    };
+  }
+
+  @Post('events/coverage-exports')
+  createCoverageExportSnapshot(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Body()
+    body: {
+      exportId: string;
+      connectorId: string;
+      connectorHealthyAtExport: boolean;
+      exportedAtIso?: string;
+      supersedesExportId?: string | null;
+    },
+  ) {
+    if (!this.telemetryReconciliation) {
+      throw new ServiceUnavailableException(
+        'TelemetryReconciliationService is not configured',
+      );
+    }
+    const tenantId = requireTenantId(headerTenantId);
+    return {
+      statusCode: HttpStatus.CREATED,
+      data: this.telemetryReconciliation.createCoverageExportSnapshot({
+        exportId: body.exportId,
+        tenantId,
+        connectorId: body.connectorId,
+        connectorHealthyAtExport: body.connectorHealthyAtExport,
+        exportedAtIso: body.exportedAtIso,
+        supersedesExportId: body.supersedesExportId ?? null,
+      }),
     };
   }
 }

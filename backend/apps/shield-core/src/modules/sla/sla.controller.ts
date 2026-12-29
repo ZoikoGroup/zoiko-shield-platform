@@ -4,9 +4,11 @@ import {
   Get,
   Headers,
   HttpStatus,
+  Optional,
   Param,
   Patch,
   Post,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { IsIn, IsString, IsUUID } from 'class-validator';
@@ -30,6 +32,11 @@ import {
   ProposeCreditDto,
   ServiceCreditService,
 } from './service-credit.service';
+import {
+  AutomatedSlaCreditSettlementService,
+  OutageIntervalInput,
+  SlaCreditBandRule,
+} from './automated-sla-credit-settlement.service';
 import { requireTenantId } from '../../tenant-context';
 
 export class DecideCreditDto {
@@ -104,7 +111,11 @@ export class SlaMeasurementController {
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('api/v1/sla/credits')
 export class ServiceCreditController {
-  constructor(private readonly creditService: ServiceCreditService) {}
+  constructor(
+    private readonly creditService: ServiceCreditService,
+    @Optional()
+    private readonly settlementService?: AutomatedSlaCreditSettlementService,
+  ) {}
 
   @Post()
   async propose(
@@ -161,5 +172,48 @@ export class ServiceCreditController {
       dto.invoiceId,
     );
     return { statusCode: HttpStatus.OK, data: credit };
+  }
+
+  /**
+   * Addendum 01 Scenario E (G12-02 / G05-03 / G08-03): Assess cross-month UTC
+   * outages (union before split, unrounded availability, non-stacking, rolling
+   * 6-month contract-review flag, and idempotent delta adjustment).
+   */
+  @Post('assess-cross-month')
+  assessCrossMonth(
+    @Headers('x-tenant-id') headerTenantId: string,
+    @Body()
+    body: {
+      contractId: string;
+      sourceRevision: string;
+      monthlyFeeUsd: number;
+      availabilityThresholdPercent: number;
+      creditBands: SlaCreditBandRule[];
+      outages: OutageIntervalInput[];
+      nonStackingOnSameFee?: boolean;
+      priorRollingSixMonthMisses?: number;
+      originalInvoiceId?: string;
+    },
+  ) {
+    if (!this.settlementService) {
+      throw new ServiceUnavailableException(
+        'AutomatedSlaCreditSettlementService is not configured',
+      );
+    }
+    const report = this.settlementService.assessCrossMonthOutagesAndSettleDelta(
+      {
+        tenantId: requireTenantId(headerTenantId),
+        contractId: body.contractId,
+        sourceRevision: body.sourceRevision,
+        monthlyFeeUsd: body.monthlyFeeUsd,
+        availabilityThresholdPercent: body.availabilityThresholdPercent,
+        creditBands: body.creditBands ?? [],
+        outages: body.outages ?? [],
+        nonStackingOnSameFee: body.nonStackingOnSameFee,
+        priorRollingSixMonthMisses: body.priorRollingSixMonthMisses,
+        originalInvoiceId: body.originalInvoiceId,
+      },
+    );
+    return { statusCode: HttpStatus.OK, data: report };
   }
 }

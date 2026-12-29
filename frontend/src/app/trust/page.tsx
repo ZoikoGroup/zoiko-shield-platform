@@ -55,12 +55,16 @@ type TrustOverview = {
 
 type ServiceHealth = {
   generatedAt?: string;
+  lastCheckedAt?: string;
+  overallStatus?: string;
+  freshnessState?: string;
   connectorHealth?: { healthy: number | null; total: number | null } | string;
   overallHealth?: string;
   aiAvailability?: string;
   actionSimulationHealth?: string;
   evidenceLedgerHealth?: string;
   anchorHealth?: string;
+  upcomingMaintenance?: { id: string; title: string; startsAt: string; endsAt: string }[];
   limitations?: string[];
 };
 
@@ -204,14 +208,26 @@ export default function TrustCenterPage() {
               </div>
             ))}
           </div>
-          {unknownCount > 0 && (
+          {(health?.overallStatus === "Status unavailable" ||
+            health?.freshnessState !== "FRESH" ||
+            unknownCount > 0) && (
             <p className="mt-2 font-mono text-[11px] text-amber-300/90">
-              {unknownCount} of {componentStatuses.length} components report UNKNOWN. The
-              platform cannot currently observe them, which is not the same as their being
-              healthy — this page will not show an all-clear while any component is
-              unobserved.
+              <strong className="text-amber-200">Status unavailable:</strong>{" "}
+              {unknownCount} of {componentStatuses.length} components report UNKNOWN or lack a verified live freshness feed. This page will not display an operational all-clear until freshness is confirmed.
             </p>
           )}
+          {Array.isArray(health?.upcomingMaintenance) &&
+            health.upcomingMaintenance.filter((w) => new Date(w.endsAt).getTime() > Date.now()).length > 0 && (
+              <div className="mt-2 space-y-1">
+                {health.upcomingMaintenance
+                  .filter((w) => new Date(w.endsAt).getTime() > Date.now())
+                  .map((w) => (
+                    <p key={w.id} className="font-mono text-[11px] text-cyan-300">
+                      Scheduled maintenance: {w.title} ({formatTimestamp(w.startsAt)} – {formatTimestamp(w.endsAt)})
+                    </p>
+                  ))}
+              </div>
+            )}
           {health?.generatedAt && (
             <p className="mt-1 font-mono text-[11px] text-slate-500">
               read at {formatTimestamp(health.generatedAt)}

@@ -22,6 +22,7 @@ import {
 } from './policies/recipient-membership-resolver';
 import { SenderClassRouterService } from './channels/sender-class-router.service';
 import { NotificationAuditReconstructionService } from './audit/notification-audit-reconstruction.service';
+import { IncidentBreachNotificationService } from './breach-clock/incident-breach-notification.service';
 
 @Module({
   imports: [PrismaModule, KafkaModule],
@@ -42,6 +43,7 @@ import { NotificationAuditReconstructionService } from './audit/notification-aud
     TenantIsolationValidator,
     SenderClassRouterService,
     NotificationAuditReconstructionService,
+    IncidentBreachNotificationService,
     {
       provide: RECIPIENT_MEMBERSHIP_RESOLVER,
       useClass: PrismaRecipientMembershipResolver,
@@ -58,6 +60,7 @@ import { NotificationAuditReconstructionService } from './audit/notification-aud
     TenantIsolationValidator,
     SenderClassRouterService,
     NotificationAuditReconstructionService,
+    IncidentBreachNotificationService,
   ],
 })
 export class NotificationModule {}

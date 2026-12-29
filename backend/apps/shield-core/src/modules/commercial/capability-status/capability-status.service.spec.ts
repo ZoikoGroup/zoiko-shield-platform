@@ -84,4 +84,63 @@ describe('CapabilityStatusService', () => {
     expect(service.isConnectorAvailable('aws-cloudtrail')).toBe(true);
     expect(service.isConnectorAvailable('sap-enterprise-gated')).toBe(false);
   });
+
+  it('Addendum 01 §02: expires elapsed maintenance windows and fails closed to Status unavailable when feed freshness cannot be established', () => {
+    const now = new Date('2026-12-29T12:00:00Z');
+    const result = service.evaluatePublicServiceHealth({
+      now,
+      feedVerifiedAt: null,
+      maintenanceWindows: [
+        {
+          id: 'mw-expired',
+          title: 'Stale Maintenance Window',
+          startsAt: '2026-01-28T01:00:00Z',
+          endsAt: '2026-01-28T03:00:00Z',
+        },
+        {
+          id: 'mw-upcoming',
+          title: 'Scheduled Upgrade',
+          startsAt: '2027-01-10T01:00:00Z',
+          endsAt: '2027-01-10T03:00:00Z',
+        },
+      ],
+    });
+
+    expect(result.overallStatus).toBe('Status unavailable');
+    expect(result.freshnessState).toBe('UNAVAILABLE');
+    expect(result.expiredMaintenanceSuppressedCount).toBe(1);
+    expect(result.upcomingMaintenance.map((w) => w.id)).toEqual([
+      'mw-upcoming',
+    ]);
+    expect(result.ingestionHealth).toBe('UNKNOWN');
+
+    // Fresh verified feed with all healthy components reports Operational
+    const fresh = service.evaluatePublicServiceHealth({
+      now,
+      feedVerifiedAt: '2026-12-29T11:55:00Z',
+      componentHealth: {
+        ingestionHealth: 'HEALTHY',
+        detectionHealth: 'HEALTHY',
+        aiAvailability: 'HEALTHY',
+        actionSimulationHealth: 'HEALTHY',
+        evidenceLedgerHealth: 'HEALTHY',
+        anchorHealth: 'HEALTHY',
+        notificationHealth: 'HEALTHY',
+      },
+    });
+    expect(fresh.overallStatus).toBe('Operational');
+    expect(fresh.freshnessState).toBe('FRESH');
+
+    // Stale feed (> 15 min old) fails closed to Status unavailable even if components were HEALTHY
+    const stale = service.evaluatePublicServiceHealth({
+      now,
+      feedVerifiedAt: '2026-12-29T11:00:00Z',
+      componentHealth: {
+        ingestionHealth: 'HEALTHY',
+      },
+    });
+    expect(stale.overallStatus).toBe('Status unavailable');
+    expect(stale.freshnessState).toBe('STALE');
+    expect(stale.ingestionHealth).toBe('UNKNOWN');
+  });
 });

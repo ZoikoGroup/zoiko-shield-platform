@@ -19,12 +19,40 @@ import { requireTenantId } from '../../tenant-context';
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
   IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
+
+export class ApplyProviderObservationDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(256)
+  actionCommandId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(256)
+  actionReceiptId!: string;
+
+  @IsIn(['VERIFIED', 'REVERSED', 'STALE_OBSERVATION_IGNORED', 'UNRESOLVED'])
+  reconciliationResult!:
+    | 'VERIFIED'
+    | 'REVERSED'
+    | 'STALE_OBSERVATION_IGNORED'
+    | 'UNRESOLVED';
+
+  @IsISO8601()
+  observedAt!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  reason!: string;
+}
 
 // The global ValidationPipe runs with whitelist: true, which strips every
 // property that carries no class-validator decorator.
@@ -157,6 +185,30 @@ export class FindingsController {
     const data = await this.findingService.expireLapsedAcceptances(
       requireTenantId(tenantId),
     );
+    return { statusCode: HttpStatus.OK, data };
+  }
+
+  /**
+   * Addendum 01 Scenario B (G04-03 / G07-03): Apply an ordered provider
+   * reconciliation observation to a finding (reopen once on REVERSED, never
+   * re-close on STALE_OBSERVATION_IGNORED, hold IN_REVIEW on UNRESOLVED).
+   */
+  @Post(':findingId/provider-observation')
+  async applyProviderObservation(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('findingId') findingId: string,
+    @Body() dto: ApplyProviderObservationDto,
+  ) {
+    const data =
+      await this.findingService.applyProviderReconciliationObservation({
+        tenantId: requireTenantId(tenantId),
+        findingId,
+        actionCommandId: dto.actionCommandId,
+        actionReceiptId: dto.actionReceiptId,
+        reconciliationResult: dto.reconciliationResult,
+        observedAt: dto.observedAt,
+        reason: dto.reason,
+      });
     return { statusCode: HttpStatus.OK, data };
   }
 }

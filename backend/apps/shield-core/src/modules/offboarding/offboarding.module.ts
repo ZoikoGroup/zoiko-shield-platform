@@ -17,6 +17,7 @@ import { DeletionAttestationService } from './attestation/deletion-attestation.s
 import { RetentionPolicyService } from './retention/retention-policy.service';
 import { DeletionVerificationService } from './verification/deletion-verification.service';
 import { TenantOffboardingService } from './lifecycle/tenant-offboarding.service';
+import { RestoreReconciliationService } from './restore-reconciliation/restore-reconciliation.service';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { TenantOffboardingService } from './lifecycle/tenant-offboarding.service
     BackupExpiryService,
     DeletionAttestationService,
     TenantOffboardingService,
+    RestoreReconciliationService,
   ],
   exports: [
     LegalHoldService,
@@ -46,6 +48,7 @@ import { TenantOffboardingService } from './lifecycle/tenant-offboarding.service
     DeletionRequestService,
     DeletionVerificationService,
     TenantOffboardingService,
+    RestoreReconciliationService,
   ],
 })
 export class OffboardingModule {}
