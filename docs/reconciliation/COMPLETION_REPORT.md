@@ -90,3 +90,12 @@ All five implementation phases of `ZS-ENG-REC-001 / ADDENDUM 01` were implemente
   - **Scenario D:** Independent per-tenant/jurisdiction breach clocks, failed-primary fallback escalation, linked phased notices, cross-tenant leak blocking, and rehearsal suppression (`IncidentBreachNotificationService` / `NotificationController`).
   - **Scenario E:** Union-before-UTC-month-split outage calculator, unrounded availability, non-stacking multi-service cap, rolling 6-month contract-review flag (no auto-cancel), and idempotent delta credit-note settlement (`AutomatedSlaCreditSettlementService` / `ServiceCreditController`).
   - **Scenario F:** Separate unique sensor & user metering unaffected by late asset-user correlation, accepted-order catalog version pinning with missing-version review routing, and commercial surface parity (`MeteringService` / `MeteringController`).
+
+**Durable state follow-up (2026-12-30).** Scenarios A–E first kept their reconciliation state in process memory, so a restart lost it and a second replica never saw it. Migration `20261230000000_addendum01_durable_reconciliation_state` moves that state into each module's own schema:
+- `sla.SlaCreditPosting` and `sla.SlaCreditRevision` (E)
+- `offboarding.RestoreReconciliationTarget`, `RestoreTenantAccessState` and `RestoreRecordDisposition` (C)
+- `notification.BreachIncident`, `BreachTenantClock` and `BreachNoticeDelivery` (D)
+- `ingest.TelemetryCoverageGap`, `TelemetryReplayEvent` and `TelemetryCoverageExport` (A)
+- `action.ActionObservationTracker`, plus observation columns on `ActionReconciliation` (B)
+
+Each read-modify-write runs in one transaction under a per-key advisory lock. Tenant-keyed tables are under row-level security. `SlaCreditRevision` and `TelemetryCoverageExport` are append-only: a trigger rejects UPDATE, and allows DELETE only during tenant erasure. `apps/shield-core/test/addendum01-durable-state.rls-spec.ts` (`npm run test:rls`) checks against PostgreSQL, through each service's runtime role, that concurrent replays from separate instances settle once and that tenants cannot read or write each other's rows. The unit specs also cover a restart, using a new service instance over the same store. The E03 watermark counters in `TelemetryReconciliationService` stay per-process runtime metrics.

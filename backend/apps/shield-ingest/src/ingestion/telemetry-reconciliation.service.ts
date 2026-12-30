@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
 
 export interface TelemetryWatermarkCounts {
   tenantId: string;
@@ -24,10 +25,7 @@ export interface TelemetryReconciliationReport extends TelemetryWatermarkCounts 
 }
 
 export type IngestionReconciliationOutcome =
-  | 'PROCESSED'
-  | 'QUARANTINED'
-  | 'PENDING'
-  | 'DUPLICATE';
+  'PROCESSED' | 'QUARANTINED' | 'PENDING' | 'DUPLICATE';
 
 export interface HalfOpenInterval {
   /** Inclusive UTC ISO-8601 start timestamp: [startIso, endIso) */
@@ -82,16 +80,77 @@ export class TelemetryReconciliationService {
     }
   >();
 
-  private readonly missingGaps = new Map<
-    string,
-    Array<{ startMs: number; endMs: number; reason?: string }>
-  >();
-
-  private readonly seenReplayEventIds = new Map<string, Set<string>>();
-  private readonly immutableExports = new Map<string, CoverageExportSnapshot>();
+  /**
+   * Coverage gaps (ingest.TelemetryCoverageGap), replayed event ids
+   * (ingest.TelemetryReplayEvent) and export snapshots
+   * (ingest.TelemetryCoverageExport) are durable: a restart or another replica
+   * sees the same gaps, never counts a replayed event twice, and cannot alter a
+   * prior export. The watermark counters above remain per-process runtime
+   * metrics (E03).
+   */
+  constructor(private readonly prisma: PrismaService) {}
 
   private keyFor(tenantId: string, connectorId: string): string {
     return `${tenantId}:${connectorId}`;
+  }
+
+  /** Serialises gap changes for one (tenant, connector) inside a transaction. */
+  private async lockCoverage(
+    tx: Pick<PrismaService, '$executeRaw'>,
+    tenantId: string,
+    connectorId: string,
+  ): Promise<void> {
+    const lockKey = `telemetry-coverage:${this.keyFor(tenantId, connectorId)}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)`;
+  }
+
+  private async loadGaps(
+    tx: Pick<PrismaService, 'telemetryCoverageGap'>,
+    tenantId: string,
+    connectorId: string,
+  ): Promise<Array<{ startMs: number; endMs: number; reason?: string }>> {
+    const rows = await tx.telemetryCoverageGap.findMany({
+      where: { tenant_id: tenantId, connector_id: connectorId },
+      orderBy: { start_at: 'asc' },
+    });
+    return rows.map((r) => ({
+      startMs: r.start_at.getTime(),
+      endMs: r.end_at.getTime(),
+      reason: r.reason ?? undefined,
+    }));
+  }
+
+  /** Replace the stored gaps for (tenant, connector) with `gaps`. */
+  private async storeGaps(
+    tx: Pick<PrismaService, 'telemetryCoverageGap'>,
+    tenantId: string,
+    connectorId: string,
+    gaps: Array<{ startMs: number; endMs: number; reason?: string }>,
+  ): Promise<void> {
+    await tx.telemetryCoverageGap.deleteMany({
+      where: { tenant_id: tenantId, connector_id: connectorId },
+    });
+    if (gaps.length > 0) {
+      await tx.telemetryCoverageGap.createMany({
+        data: gaps.map((g) => ({
+          tenant_id: tenantId,
+          connector_id: connectorId,
+          start_at: new Date(g.startMs),
+          end_at: new Date(g.endMs),
+          reason: g.reason ?? null,
+        })),
+      });
+    }
+  }
+
+  private toHalfOpen(
+    gaps: Array<{ startMs: number; endMs: number; reason?: string }>,
+  ): HalfOpenInterval[] {
+    return gaps.map((g) => ({
+      startIso: new Date(g.startMs).toISOString(),
+      endIso: new Date(g.endMs).toISOString(),
+      reason: g.reason,
+    }));
   }
 
   private mergeIntervals(
@@ -120,13 +179,13 @@ export class TelemetryReconciliationService {
   /**
    * Record a telemetry outage/gap using strict half-open interval semantics `[startIso, endIso)`.
    */
-  recordCoverageGap(
+  async recordCoverageGap(
     tenantId: string,
     connectorId: string,
     startIso: string,
     endIso: string,
     reason = 'FEED_GAP',
-  ): HalfOpenInterval[] {
+  ): Promise<HalfOpenInterval[]> {
     const startMs = new Date(startIso).getTime();
     const endMs = new Date(endIso).getTime();
     if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
@@ -134,29 +193,28 @@ export class TelemetryReconciliationService {
         `Invalid half-open interval [${startIso}, ${endIso}): end must be strictly greater than start`,
       );
     }
-    const key = this.keyFor(tenantId, connectorId);
-    const existing = this.missingGaps.get(key) ?? [];
-    const merged = this.mergeIntervals([
-      ...existing,
-      { startMs, endMs, reason },
-    ]);
-    this.missingGaps.set(key, merged);
-    return this.getMissingCoverageIntervals(tenantId, connectorId);
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockCoverage(tx, tenantId, connectorId);
+      const existing = await this.loadGaps(tx, tenantId, connectorId);
+      const merged = this.mergeIntervals([
+        ...existing,
+        { startMs, endMs, reason },
+      ]);
+      await this.storeGaps(tx, tenantId, connectorId, merged);
+      return this.toHalfOpen(merged);
+    });
   }
 
   /**
    * Return current unrecovered half-open `[startIso, endIso)` intervals for `(tenantId, connectorId)`.
    */
-  getMissingCoverageIntervals(
+  async getMissingCoverageIntervals(
     tenantId: string,
     connectorId: string,
-  ): HalfOpenInterval[] {
-    const key = this.keyFor(tenantId, connectorId);
-    return (this.missingGaps.get(key) ?? []).map((g) => ({
-      startIso: new Date(g.startMs).toISOString(),
-      endIso: new Date(g.endMs).toISOString(),
-      reason: g.reason,
-    }));
+  ): Promise<HalfOpenInterval[]> {
+    return this.toHalfOpen(
+      await this.loadGaps(this.prisma, tenantId, connectorId),
+    );
   }
 
   /**
@@ -165,13 +223,13 @@ export class TelemetryReconciliationService {
    *  - Deduplicates every `sourceEventId` so replaying the same interval twice counts each event once.
    *  - Never mutates prior export snapshots and triggers zero external provider actions.
    */
-  applyPartialRecoveryReplay(params: {
+  async applyPartialRecoveryReplay(params: {
     tenantId: string;
     connectorId: string;
     startIso: string;
     endIso: string;
     sourceEventIds: string[];
-  }): PartialRecoveryReplayResult {
+  }): Promise<PartialRecoveryReplayResult> {
     const startMs = new Date(params.startIso).getTime();
     const endMs = new Date(params.endIso).getTime();
     if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
@@ -180,56 +238,70 @@ export class TelemetryReconciliationService {
       );
     }
 
-    const key = this.keyFor(params.tenantId, params.connectorId);
-    let seen = this.seenReplayEventIds.get(key);
-    if (!seen) {
-      seen = new Set<string>();
-      this.seenReplayEventIds.set(key, seen);
-    }
+    const { inserted, remaining } = await this.prisma.$transaction(
+      async (tx) => {
+        await this.lockCoverage(tx, params.tenantId, params.connectorId);
 
-    let distinctEventsAccepted = 0;
-    let duplicateEventsSuppressed = 0;
-    for (const eventId of params.sourceEventIds) {
-      if (seen.has(eventId)) {
-        duplicateEventsSuppressed += 1;
-        this.recordOutcome(params.tenantId, params.connectorId, 'DUPLICATE');
-      } else {
-        seen.add(eventId);
-        distinctEventsAccepted += 1;
-        this.recordOutcome(params.tenantId, params.connectorId, 'PROCESSED');
-      }
-    }
+        // A unique (tenant, connector, source event) row per counted event:
+        // ON CONFLICT DO NOTHING skips ids already counted by any earlier
+        // replay, and repeats within this batch.
+        const created =
+          params.sourceEventIds.length > 0
+            ? await tx.telemetryReplayEvent.createMany({
+                data: params.sourceEventIds.map((sourceEventId) => ({
+                  tenant_id: params.tenantId,
+                  connector_id: params.connectorId,
+                  source_event_id: sourceEventId,
+                })),
+                skipDuplicates: true,
+              })
+            : { count: 0 };
 
-    const currentGaps = this.missingGaps.get(key) ?? [];
-    const remaining: Array<{
-      startMs: number;
-      endMs: number;
-      reason?: string;
-    }> = [];
-    for (const gap of currentGaps) {
-      if (endMs <= gap.startMs || startMs >= gap.endMs) {
-        // No overlap
-        remaining.push(gap);
-      } else {
-        // Left remainder: [gap.startMs, startMs)
-        if (startMs > gap.startMs) {
-          remaining.push({
-            startMs: gap.startMs,
-            endMs: startMs,
-            reason: gap.reason,
-          });
+        const currentGaps = await this.loadGaps(
+          tx,
+          params.tenantId,
+          params.connectorId,
+        );
+        const left: Array<{ startMs: number; endMs: number; reason?: string }> =
+          [];
+        for (const gap of currentGaps) {
+          if (endMs <= gap.startMs || startMs >= gap.endMs) {
+            // No overlap
+            left.push(gap);
+          } else {
+            // Left remainder: [gap.startMs, startMs)
+            if (startMs > gap.startMs) {
+              left.push({
+                startMs: gap.startMs,
+                endMs: startMs,
+                reason: gap.reason,
+              });
+            }
+            // Right remainder: [endMs, gap.endMs)
+            if (endMs < gap.endMs) {
+              left.push({
+                startMs: endMs,
+                endMs: gap.endMs,
+                reason: gap.reason,
+              });
+            }
+          }
         }
-        // Right remainder: [endMs, gap.endMs)
-        if (endMs < gap.endMs) {
-          remaining.push({
-            startMs: endMs,
-            endMs: gap.endMs,
-            reason: gap.reason,
-          });
-        }
-      }
+        const merged = this.mergeIntervals(left);
+        await this.storeGaps(tx, params.tenantId, params.connectorId, merged);
+        return { inserted: created.count, remaining: merged };
+      },
+    );
+
+    const distinctEventsAccepted = inserted;
+    const duplicateEventsSuppressed =
+      params.sourceEventIds.length - distinctEventsAccepted;
+    for (let i = 0; i < distinctEventsAccepted; i++) {
+      this.recordOutcome(params.tenantId, params.connectorId, 'PROCESSED');
     }
-    this.missingGaps.set(key, this.mergeIntervals(remaining));
+    for (let i = 0; i < duplicateEventsSuppressed; i++) {
+      this.recordOutcome(params.tenantId, params.connectorId, 'DUPLICATE');
+    }
 
     return {
       tenantId: params.tenantId,
@@ -240,10 +312,7 @@ export class TelemetryReconciliationService {
       },
       distinctEventsAccepted,
       duplicateEventsSuppressed,
-      remainingMissingIntervals: this.getMissingCoverageIntervals(
-        params.tenantId,
-        params.connectorId,
-      ),
+      remainingMissingIntervals: this.toHalfOpen(remaining),
       externalActionsTriggered: 0,
       replayMode: true,
     };
@@ -253,40 +322,90 @@ export class TelemetryReconciliationService {
    * Create an immutable coverage export snapshot (Addendum 01 Scenario A).
    * Subsequent replays create new superseding snapshots and never alter prior exports.
    */
-  createCoverageExportSnapshot(params: {
+  async createCoverageExportSnapshot(params: {
     exportId: string;
     tenantId: string;
     connectorId: string;
     connectorHealthyAtExport: boolean;
     exportedAtIso?: string;
     supersedesExportId?: string | null;
-  }): CoverageExportSnapshot {
-    if (this.immutableExports.has(params.exportId)) {
-      throw new Error(
-        `Coverage export '${params.exportId}' already exists and is immutable`,
-      );
-    }
-    const excluded = this.getMissingCoverageIntervals(
-      params.tenantId,
-      params.connectorId,
-    ).map((i) => Object.freeze({ ...i }));
-    const snapshot: CoverageExportSnapshot = Object.freeze({
-      exportId: params.exportId,
-      tenantId: params.tenantId,
-      connectorId: params.connectorId,
-      exportedAtIso: params.exportedAtIso ?? new Date().toISOString(),
-      connectorHealthyAtExport: params.connectorHealthyAtExport,
-      excludedIntervals: Object.freeze(excluded) as unknown as HalfOpenInterval[],
-      supersedesExportId: params.supersedesExportId ?? null,
+  }): Promise<CoverageExportSnapshot> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      // The gap lock makes the snapshot a consistent cut: no gap change or
+      // replay for this connector interleaves with reading it.
+      await this.lockCoverage(tx, params.tenantId, params.connectorId);
+      const existing = await tx.telemetryCoverageExport.findUnique({
+        where: {
+          tenant_id_export_id: {
+            tenant_id: params.tenantId,
+            export_id: params.exportId,
+          },
+        },
+      });
+      if (existing) {
+        throw new Error(
+          `Coverage export '${params.exportId}' already exists and is immutable`,
+        );
+      }
+      const excluded = this.toHalfOpen(
+        await this.loadGaps(tx, params.tenantId, params.connectorId),
+      ).map((i) => ({
+        startIso: i.startIso,
+        endIso: i.endIso,
+        ...(i.reason !== undefined ? { reason: i.reason } : {}),
+      }));
+      return tx.telemetryCoverageExport.create({
+        data: {
+          tenant_id: params.tenantId,
+          export_id: params.exportId,
+          connector_id: params.connectorId,
+          exported_at: params.exportedAtIso
+            ? new Date(params.exportedAtIso)
+            : new Date(),
+          connector_healthy_at_export: params.connectorHealthyAtExport,
+          excluded_intervals: excluded,
+          supersedes_export_id: params.supersedesExportId ?? null,
+        },
+      });
     });
-    this.immutableExports.set(params.exportId, snapshot);
-    return snapshot;
+    return this.toSnapshot(row);
   }
 
-  getCoverageExportSnapshot(
+  async getCoverageExportSnapshot(
+    tenantId: string,
     exportId: string,
-  ): CoverageExportSnapshot | undefined {
-    return this.immutableExports.get(exportId);
+  ): Promise<CoverageExportSnapshot | undefined> {
+    const row = await this.prisma.telemetryCoverageExport.findUnique({
+      where: {
+        tenant_id_export_id: { tenant_id: tenantId, export_id: exportId },
+      },
+    });
+    return row ? this.toSnapshot(row) : undefined;
+  }
+
+  private toSnapshot(row: {
+    export_id: string;
+    tenant_id: string;
+    connector_id: string;
+    exported_at: Date;
+    connector_healthy_at_export: boolean;
+    excluded_intervals: unknown;
+    supersedes_export_id: string | null;
+  }): CoverageExportSnapshot {
+    const excluded = (
+      Array.isArray(row.excluded_intervals) ? row.excluded_intervals : []
+    ) as HalfOpenInterval[];
+    return Object.freeze({
+      exportId: row.export_id,
+      tenantId: row.tenant_id,
+      connectorId: row.connector_id,
+      exportedAtIso: row.exported_at.toISOString(),
+      connectorHealthyAtExport: row.connector_healthy_at_export,
+      excludedIntervals: Object.freeze(
+        excluded.map((i) => Object.freeze({ ...i })),
+      ) as unknown as HalfOpenInterval[],
+      supersedesExportId: row.supersedes_export_id,
+    });
   }
 
   recordOutcome(

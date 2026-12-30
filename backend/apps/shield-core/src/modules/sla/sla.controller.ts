@@ -180,7 +180,7 @@ export class ServiceCreditController {
    * 6-month contract-review flag, and idempotent delta adjustment).
    */
   @Post('assess-cross-month')
-  assessCrossMonth(
+  async assessCrossMonth(
     @Headers('x-tenant-id') headerTenantId: string,
     @Body()
     body: {
@@ -200,8 +200,8 @@ export class ServiceCreditController {
         'AutomatedSlaCreditSettlementService is not configured',
       );
     }
-    const report = this.settlementService.assessCrossMonthOutagesAndSettleDelta(
-      {
+    const report =
+      await this.settlementService.assessCrossMonthOutagesAndSettleDelta({
         tenantId: requireTenantId(headerTenantId),
         contractId: body.contractId,
         sourceRevision: body.sourceRevision,
@@ -212,8 +212,7 @@ export class ServiceCreditController {
         nonStackingOnSameFee: body.nonStackingOnSameFee,
         priorRollingSixMonthMisses: body.priorRollingSixMonthMisses,
         originalInvoiceId: body.originalInvoiceId,
-      },
-    );
+      });
     return { statusCode: HttpStatus.OK, data: report };
   }
 }

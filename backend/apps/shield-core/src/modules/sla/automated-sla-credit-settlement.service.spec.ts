@@ -1,10 +1,14 @@
 import { AutomatedSlaCreditSettlementService } from './automated-sla-credit-settlement.service';
+import type { PrismaService } from '../../prisma/prisma.service';
 
 describe('AutomatedSlaCreditSettlementService (Master Commercial Estate v2.0 §11 & P0-20)', () => {
   let settlementService: AutomatedSlaCreditSettlementService;
 
   beforeEach(() => {
-    settlementService = new AutomatedSlaCreditSettlementService();
+    // evaluateAndSettleSlaCredits is pure; it never touches the database.
+    settlementService = new AutomatedSlaCreditSettlementService(
+      {} as PrismaService,
+    );
   });
 
   it('should issue NO_CREDIT_DUE when availability and MTTR exceed commitments', () => {

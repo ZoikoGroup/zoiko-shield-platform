@@ -811,7 +811,7 @@ export class ShieldActionController {
 
   @UseGuards(InternalAuthGuard)
   @Get('api/v1/action/reconciliation/observations/:actionCommandId')
-  getProviderObservationHistory(
+  async getProviderObservationHistory(
     @Param('actionCommandId') actionCommandId: string,
     @Query('tenantId') tenantId: string,
   ) {
@@ -819,7 +819,7 @@ export class ShieldActionController {
       return { data: [] };
     }
     return {
-      data: this.reconciliationService.getObservationHistory(
+      data: await this.reconciliationService.getObservationHistory(
         tenantId,
         actionCommandId,
       ),

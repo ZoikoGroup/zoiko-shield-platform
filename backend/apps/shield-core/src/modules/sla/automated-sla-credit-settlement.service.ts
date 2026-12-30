@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { PrismaService } from '../../prisma/prisma.service';
 
 export interface SlaWindowMetric {
   tenantId: string;
@@ -92,10 +93,13 @@ export class AutomatedSlaCreditSettlementService {
   private readonly logger = new Logger(
     AutomatedSlaCreditSettlementService.name,
   );
-  /** Tracks posted credit per `${tenantId}::${contractId}::${periodMonth}` for delta settlement. */
-  private readonly postedCreditByMonth = new Map<string, number>();
-  /** Tracks applied revisions per `${tenantId}::${contractId}::${periodMonth}::${sourceRevision}` for idempotency. */
-  private readonly appliedRevisions = new Set<string>();
+
+  /**
+   * Posted credit per contract month lives in sla.SlaCreditPosting and each
+   * applied revision in sla.SlaCreditRevision, so delta settlement and replay
+   * idempotency survive restarts and hold across replicas.
+   */
+  constructor(private readonly prisma: PrismaService) {}
 
   /**
    * Evaluates SLA commitments and emits a candidate credit event.
@@ -290,14 +294,17 @@ export class AutomatedSlaCreditSettlementService {
    *     sourceRevision twice yields ONE adjustment (idempotent), preserving the
    *     original invoice immutably and linking the credit note.
    */
-  assessCrossMonthOutagesAndSettleDelta(
+  async assessCrossMonthOutagesAndSettleDelta(
     input: CrossMonthOutageAssessmentInput,
-  ): CrossMonthOutageSettlementReport {
+  ): Promise<CrossMonthOutageSettlementReport> {
     const nonStacking = input.nonStackingOnSameFee ?? true;
     const activeOutages = input.outages.filter((o) => !o.excluded);
 
     // Group intervals by serviceId, union per service first, then split by UTC month
-    const byService = new Map<string, Array<{ startMs: number; endMs: number }>>();
+    const byService = new Map<
+      string,
+      Array<{ startMs: number; endMs: number }>
+    >();
     for (const o of activeOutages) {
       const startMs = new Date(o.startIso).getTime();
       const endMs = new Date(o.endIso).getTime();
@@ -319,11 +326,7 @@ export class AutomatedSlaCreditSettlementService {
     }
 
     const sortedMonths = [...allMonths].sort();
-    const months: MonthlyOutageAssessmentRow[] = [];
-    let breachedMonthsInRevision = 0;
-    let totalDeltaAdjustmentUsd = 0;
-
-    for (const periodMonth of sortedMonths) {
+    const assessed = sortedMonths.map((periodMonth) => {
       const totalMonthMinutes = this.utcMonthTotalMinutes(periodMonth);
       let maxOutageMinutes = 0;
       let highestBandPercent = 0;
@@ -349,60 +352,133 @@ export class AutomatedSlaCreditSettlementService {
         }
       }
 
-      const unroundedAvailabilityPercent =
-        ((totalMonthMinutes - maxOutageMinutes) / totalMonthMinutes) * 100;
       const approvedCreditPercent = nonStacking
         ? highestBandPercent
         : Math.min(100, stackedBandPercent);
-      const breached = approvedCreditPercent > 0;
-      if (breached) breachedMonthsInRevision += 1;
-
-      const approvedCreditUsd = Number(
-        ((input.monthlyFeeUsd * approvedCreditPercent) / 100).toFixed(2),
-      );
-
-      const monthKey = `${input.tenantId}::${input.contractId}::${periodMonth}`;
-      const revKey = `${monthKey}::${input.sourceRevision}`;
-      const priorPostedCreditUsd = this.postedCreditByMonth.get(monthKey) ?? 0;
-
-      let deltaAdjustmentUsd = 0;
-      let idempotentReplayNoop = false;
-
-      if (this.appliedRevisions.has(revKey)) {
-        idempotentReplayNoop = true;
-        deltaAdjustmentUsd = 0;
-      } else {
-        this.appliedRevisions.add(revKey);
-        deltaAdjustmentUsd = Number(
-          (approvedCreditUsd - priorPostedCreditUsd).toFixed(2),
-        );
-        if (deltaAdjustmentUsd !== 0) {
-          this.postedCreditByMonth.set(monthKey, approvedCreditUsd);
-        }
-      }
-
-      totalDeltaAdjustmentUsd = Number(
-        (totalDeltaAdjustmentUsd + deltaAdjustmentUsd).toFixed(2),
-      );
-
-      months.push({
+      return {
         periodMonth,
         totalMonthMinutes,
-        outageMinutes: maxOutageMinutes,
-        unroundedAvailabilityPercent,
-        breached,
+        maxOutageMinutes,
+        unroundedAvailabilityPercent:
+          ((totalMonthMinutes - maxOutageMinutes) / totalMonthMinutes) * 100,
         approvedCreditPercent,
-        approvedCreditUsd,
-        priorPostedCreditUsd,
-        deltaAdjustmentUsd,
-        idempotentReplayNoop,
-        creditNoteLinkedToInvoiceId:
-          deltaAdjustmentUsd !== 0 ? (input.originalInvoiceId ?? null) : null,
-        originalInvoiceMutated: false,
-        nonStackingApplied: nonStacking && failedServicesCount > 1,
+        approvedCreditUsd: Number(
+          ((input.monthlyFeeUsd * approvedCreditPercent) / 100).toFixed(2),
+        ),
         failedServicesCount,
+      };
+    });
+
+    // Settle every month in one transaction. Each contract month is locked
+    // (in sorted order, so two settlements cannot deadlock) before its prior
+    // posting is read, so concurrent replays of one revision settle once.
+    const settlements = await this.prisma.$transaction(async (tx) => {
+      const out: Array<{
+        priorPostedCreditUsd: number;
+        deltaAdjustmentUsd: number;
+        idempotentReplayNoop: boolean;
+      }> = [];
+      for (const month of assessed) {
+        const lockKey = `sla-credit:${input.tenantId}:${input.contractId}:${month.periodMonth}`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)`;
+
+        const monthWhere = {
+          tenant_id: input.tenantId,
+          contract_id: input.contractId,
+          period_month: month.periodMonth,
+        };
+        const posting = await tx.slaCreditPosting.findUnique({
+          where: { tenant_id_contract_id_period_month: monthWhere },
+        });
+        const priorPostedCreditUsd = posting
+          ? Number(posting.posted_credit_usd)
+          : 0;
+
+        const applied = await tx.slaCreditRevision.findUnique({
+          where: {
+            tenant_id_contract_id_period_month_source_revision: {
+              ...monthWhere,
+              source_revision: input.sourceRevision,
+            },
+          },
+        });
+        if (applied) {
+          out.push({
+            priorPostedCreditUsd,
+            deltaAdjustmentUsd: 0,
+            idempotentReplayNoop: true,
+          });
+          continue;
+        }
+
+        const deltaAdjustmentUsd = Number(
+          (month.approvedCreditUsd - priorPostedCreditUsd).toFixed(2),
+        );
+        await tx.slaCreditRevision.create({
+          data: {
+            ...monthWhere,
+            source_revision: input.sourceRevision,
+            approved_credit_usd: month.approvedCreditUsd,
+            prior_posted_credit_usd: priorPostedCreditUsd,
+            delta_adjustment_usd: deltaAdjustmentUsd,
+            original_invoice_id: input.originalInvoiceId ?? null,
+          },
+        });
+        if (deltaAdjustmentUsd !== 0) {
+          await tx.slaCreditPosting.upsert({
+            where: { tenant_id_contract_id_period_month: monthWhere },
+            create: {
+              ...monthWhere,
+              posted_credit_usd: month.approvedCreditUsd,
+              last_source_revision: input.sourceRevision,
+              credit_note_invoice_id: input.originalInvoiceId ?? null,
+            },
+            update: {
+              posted_credit_usd: month.approvedCreditUsd,
+              last_source_revision: input.sourceRevision,
+              credit_note_invoice_id: input.originalInvoiceId ?? null,
+            },
+          });
+        }
+        out.push({
+          priorPostedCreditUsd,
+          deltaAdjustmentUsd,
+          idempotentReplayNoop: false,
+        });
+      }
+      return out;
+    });
+
+    const months: MonthlyOutageAssessmentRow[] = [];
+    let breachedMonthsInRevision = 0;
+    let totalDeltaAdjustmentUsd = 0;
+    assessed.forEach((month, idx) => {
+      const settled = settlements[idx];
+      const breached = month.approvedCreditPercent > 0;
+      if (breached) breachedMonthsInRevision += 1;
+      totalDeltaAdjustmentUsd = Number(
+        (totalDeltaAdjustmentUsd + settled.deltaAdjustmentUsd).toFixed(2),
+      );
+      months.push({
+        periodMonth: month.periodMonth,
+        totalMonthMinutes: month.totalMonthMinutes,
+        outageMinutes: month.maxOutageMinutes,
+        unroundedAvailabilityPercent: month.unroundedAvailabilityPercent,
+        breached,
+        approvedCreditPercent: month.approvedCreditPercent,
+        approvedCreditUsd: month.approvedCreditUsd,
+        priorPostedCreditUsd: settled.priorPostedCreditUsd,
+        deltaAdjustmentUsd: settled.deltaAdjustmentUsd,
+        idempotentReplayNoop: settled.idempotentReplayNoop,
+        creditNoteLinkedToInvoiceId:
+          settled.deltaAdjustmentUsd !== 0
+            ? (input.originalInvoiceId ?? null)
+            : null,
+        originalInvoiceMutated: false,
+        nonStackingApplied: nonStacking && month.failedServicesCount > 1,
+        failedServicesCount: month.failedServicesCount,
       });
-    }
+    });
 
     const rollingSixMonthFailureCount =
       (input.priorRollingSixMonthMisses ?? 0) + breachedMonthsInRevision;

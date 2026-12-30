@@ -30,6 +30,7 @@ import { RetentionPolicyService } from './retention/retention-policy.service';
 import { DeletionVerificationService } from './verification/deletion-verification.service';
 import {
   RestoreReconciliationService,
+  ExternalAuthoritySource,
   ExternalRestoreAuthorityBundle,
   SnapshotRecordItem,
 } from './restore-reconciliation/restore-reconciliation.service';
@@ -266,6 +267,15 @@ export class OffboardingController {
         'RestoreReconciliationService is not configured',
       );
     }
+    // This route acts for one tenant, and its writes run under that tenant's
+    // row-level security: keep only that tenant's records and authority rows.
+    const ownRows = <T extends { tenantId: string }>(
+      source: ExternalAuthoritySource<T>,
+    ): ExternalAuthoritySource<T> => ({
+      ...source,
+      records: (source?.records ?? []).filter((r) => r.tenantId === tenantId),
+    });
+    const auth = body.externalAuthorities;
     const scopedRecords = (body.restoredRecords ?? []).filter(
       (r) => r.tenantId === tenantId,
     );
@@ -273,7 +283,12 @@ export class OffboardingController {
       snapshotId: body.snapshotId,
       region: body.region,
       restoredRecords: scopedRecords,
-      externalAuthorities: body.externalAuthorities,
+      externalAuthorities: {
+        holds: ownRows(auth.holds),
+        erasures: ownRows(auth.erasures),
+        delegations: ownRows(auth.delegations),
+        entitlements: ownRows(auth.entitlements),
+      },
       signedOffBy: user.id,
     });
   }

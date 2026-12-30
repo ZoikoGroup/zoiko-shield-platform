@@ -53,20 +53,46 @@ model ActionReceipt {
 }
 
 model ActionReconciliation {
-  id                String         @id @default(uuid())
-  tenant_id         String
-  action_command_id String
-  action_receipt_id String?
-  actionReceipt     ActionReceipt? @relation(fields: [action_receipt_id], references: [id])
-  expected_state    String         @default("{}")
-  observed_state    String         @default("{}")
-  result            String // VERIFIED | FAILED | UNKNOWN
-  checked_at        DateTime       @default(now())
-  evidence_ref      String?
+  id                   String         @id @default(uuid())
+  tenant_id            String
+  action_command_id    String
+  action_receipt_id    String?
+  actionReceipt        ActionReceipt? @relation(fields: [action_receipt_id], references: [id])
+  expected_state       String         @default("{}")
+  observed_state       String         @default("{}")
+  result               String // VERIFIED | FAILED | UNKNOWN
+  checked_at           DateTime       @default(now())
+  evidence_ref         String?
+  /// Addendum 01 Scenario B: set on rows written for a provider observation.
+  observation_seq      Int?
+  observation_revision Int?
+  observed_at          DateTime?
+  matches_expected     Boolean?
 
   @@index([tenant_id])
   @@index([action_command_id])
+  @@index([tenant_id, action_command_id, observation_seq])
+  @@schema("action")
+}
 
+/// Addendum 01 Scenario B: the ordering state of independent provider
+/// observations for one action command. A late or out-of-order observation is
+/// judged against this row, so it cannot re-close an exposure after a restart
+/// or on another replica.
+model ActionObservationTracker {
+  id                            String   @id @default(uuid())
+  tenant_id                     String
+  action_command_id             String
+  highest_revision              Int?
+  latest_observed_at            DateTime
+  latest_state_matches_expected Boolean
+  reopened_once                 Boolean  @default(false)
+  provider_write_call_count     Int
+  observation_count             Int      @default(0)
+  created_at                    DateTime @default(now())
+  updated_at                    DateTime @updatedAt
+
+  @@unique([tenant_id, action_command_id])
   @@schema("action")
 }
 

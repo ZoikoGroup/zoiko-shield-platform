@@ -47,19 +47,20 @@ export interface ProviderObservationOutcome {
   observationHistoryCount: number;
 }
 
+export interface ProviderObservationHistoryEntry {
+  observationRevision: number | null;
+  observedAtIso: string;
+  matchesExpected: boolean;
+  result: ProviderObservationResult;
+}
+
+/** The ordering state held in action.ActionObservationTracker. */
 interface CommandObservationTracker {
-  tenantId: string;
   highestRevision: number | null;
   latestObservedAtMs: number;
   latestStateMatchesExpected: boolean;
   reopenedOnce: boolean;
   providerWriteCallCount: number;
-  history: Array<{
-    observationRevision: number | null;
-    observedAtIso: string;
-    matchesExpected: boolean;
-    result: ProviderObservationResult;
-  }>;
 }
 
 function canonicalEquals(
@@ -96,8 +97,6 @@ function canonicalEquals(
  */
 @Injectable()
 export class ReconciliationService {
-  private readonly trackers = new Map<string, CommandObservationTracker>();
-
   constructor(private readonly prisma: PrismaService) {}
 
   async reconcile(
@@ -126,120 +125,87 @@ export class ReconciliationService {
   /**
    * Record an independent provider state observation (T1, T2, late T1, or ambiguous read)
    * against an existing action receipt while keeping the original T0 receipt immutable.
+   *
+   * The ordering state is read and written under a per-command advisory lock
+   * in one transaction, together with the observation's audit row, so a late
+   * observation is judged against every earlier one even after a restart or
+   * when another replica recorded them.
    */
   async recordProviderObservation(
     input: ProviderObservationInput,
   ): Promise<ProviderObservationOutcome> {
-    const key = `${input.tenantId}:${input.actionCommandId}`;
     const observedAtMs = new Date(input.observedAt).getTime();
     if (Number.isNaN(observedAtMs)) {
-      throw new Error(`Invalid observedAt timestamp: ${String(input.observedAt)}`);
+      throw new Error(
+        `Invalid observedAt timestamp: ${String(input.observedAt)}`,
+      );
     }
-    const observedAtIso = new Date(observedAtMs).toISOString();
     const matchesExpected = canonicalEquals(
       input.expectedState,
       input.observedState,
     );
     const rev =
-      input.observationRevision !== undefined ? input.observationRevision : null;
+      input.observationRevision !== undefined
+        ? input.observationRevision
+        : null;
 
-    let tracker = this.trackers.get(key);
-    let result: ProviderObservationResult;
-    let exposureDirective: ExposureReconciliationDirective;
+    return this.prisma.$transaction(async (tx) => {
+      const lockKey = `action-observation:${input.tenantId}:${input.actionCommandId}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)`;
 
-    if (!tracker) {
-      result = matchesExpected ? 'VERIFIED' : 'REVERSED';
-      exposureDirective = matchesExpected
-        ? 'CONFIRMED_CLOSED'
-        : 'REOPEN_EXPOSURE_ONCE';
-      tracker = {
-        tenantId: input.tenantId,
-        highestRevision: rev,
-        latestObservedAtMs: observedAtMs,
-        latestStateMatchesExpected: matchesExpected,
-        reopenedOnce: !matchesExpected,
-        providerWriteCallCount: input.providerWriteCallCount ?? 1,
-        history: [],
+      const trackerWhere = {
+        tenant_id_action_command_id: {
+          tenant_id: input.tenantId,
+          action_command_id: input.actionCommandId,
+        },
       };
-      this.trackers.set(key, tracker);
-    } else {
-      const hasBothRevisions = rev !== null && tracker.highestRevision !== null;
-      const missingOneRevision =
-        (rev === null) !== (tracker.highestRevision === null);
-
-      if (hasBothRevisions) {
-        if ((rev as number) < (tracker.highestRevision as number)) {
-          // Out-of-order stale observation (e.g. late T1 after T2)
-          result = 'STALE_OBSERVATION_IGNORED';
-          exposureDirective = 'NONE_CANNOT_RECLOSE';
-        } else if (
-          (rev as number) === (tracker.highestRevision as number) &&
-          matchesExpected !== tracker.latestStateMatchesExpected
-        ) {
-          // Same revision reporting contradictory states -> ambiguous ordering
-          result = 'UNRESOLVED';
-          exposureDirective = 'REQUEST_FRESH_OBSERVATION';
-        } else {
-          // Strictly newer or idempotent same-state revision
-          tracker.highestRevision = rev;
-          tracker.latestObservedAtMs = Math.max(
-            tracker.latestObservedAtMs,
-            observedAtMs,
-          );
-          tracker.latestStateMatchesExpected = matchesExpected;
-          if (!matchesExpected) {
-            result = 'REVERSED';
-            if (tracker.reopenedOnce) {
-              exposureDirective = 'ALREADY_REOPENED_NOOP';
-            } else {
-              tracker.reopenedOnce = true;
-              exposureDirective = 'REOPEN_EXPOSURE_ONCE';
-            }
-          } else {
-            result = 'VERIFIED';
-            exposureDirective = 'CONFIRMED_CLOSED';
+      const row = await tx.actionObservationTracker.findUnique({
+        where: trackerWhere,
+      });
+      const prior: CommandObservationTracker | null = row
+        ? {
+            highestRevision: row.highest_revision,
+            latestObservedAtMs: row.latest_observed_at.getTime(),
+            latestStateMatchesExpected: row.latest_state_matches_expected,
+            reopenedOnce: row.reopened_once,
+            providerWriteCallCount: row.provider_write_call_count,
           }
-        }
-      } else if (
-        missingOneRevision ||
-        (observedAtMs === tracker.latestObservedAtMs &&
-          matchesExpected !== tracker.latestStateMatchesExpected)
-      ) {
-        // Ambiguous source ordering -> never close or silently pick a winner
-        result = 'UNRESOLVED';
-        exposureDirective = 'REQUEST_FRESH_OBSERVATION';
-      } else if (observedAtMs < tracker.latestObservedAtMs) {
-        // Earlier timestamp than latest confirmed observation -> stale late read
-        result = 'STALE_OBSERVATION_IGNORED';
-        exposureDirective = 'NONE_CANNOT_RECLOSE';
+        : null;
+
+      const { result, exposureDirective, tracker } = this.judgeObservation(
+        prior,
+        rev,
+        observedAtMs,
+        matchesExpected,
+        input.providerWriteCallCount ?? 1,
+      );
+      const observationSeq = (row?.observation_count ?? 0) + 1;
+
+      const trackerData = {
+        highest_revision: tracker.highestRevision,
+        latest_observed_at: new Date(tracker.latestObservedAtMs),
+        latest_state_matches_expected: tracker.latestStateMatchesExpected,
+        reopened_once: tracker.reopenedOnce,
+        provider_write_call_count: tracker.providerWriteCallCount,
+        observation_count: observationSeq,
+      };
+      if (row) {
+        await tx.actionObservationTracker.update({
+          where: trackerWhere,
+          data: trackerData,
+        });
       } else {
-        tracker.latestObservedAtMs = observedAtMs;
-        tracker.latestStateMatchesExpected = matchesExpected;
-        if (!matchesExpected) {
-          result = 'REVERSED';
-          if (tracker.reopenedOnce) {
-            exposureDirective = 'ALREADY_REOPENED_NOOP';
-          } else {
-            tracker.reopenedOnce = true;
-            exposureDirective = 'REOPEN_EXPOSURE_ONCE';
-          }
-        } else {
-          result = 'VERIFIED';
-          exposureDirective = 'CONFIRMED_CLOSED';
-        }
+        await tx.actionObservationTracker.create({
+          data: {
+            tenant_id: input.tenantId,
+            action_command_id: input.actionCommandId,
+            ...trackerData,
+          },
+        });
       }
-    }
 
-    tracker.history.push({
-      observationRevision: rev,
-      observedAtIso,
-      matchesExpected,
-      result,
-    });
-
-    // Append immutable reconciliation audit row (never mutates original ActionReceipt)
-    if (this.prisma?.actionReconciliation?.create) {
-      await this.prisma.actionReconciliation.create({
+      // Append immutable reconciliation audit row (never mutates original ActionReceipt)
+      await tx.actionReconciliation.create({
         data: {
           tenant_id: input.tenantId,
           action_command_id: input.actionCommandId,
@@ -247,33 +213,159 @@ export class ReconciliationService {
           expected_state: JSON.stringify(input.expectedState),
           observed_state: JSON.stringify(input.observedState),
           result,
+          observation_seq: observationSeq,
+          observation_revision: rev,
+          observed_at: new Date(observedAtMs),
+          matches_expected: matchesExpected,
         },
       });
-    }
 
-    return {
-      tenantId: input.tenantId,
-      actionCommandId: input.actionCommandId,
-      actionReceiptId: input.actionReceiptId,
-      exposureId: input.exposureId,
-      result,
-      exposureDirective,
-      originalReceiptPreserved: true,
-      providerWriteCallCount: tracker.providerWriteCallCount,
-      automaticRetryTriggered: false,
-      reusedApprovalForbidden: true,
-      requiresNewPolicyAndApproval:
-        result === 'REVERSED' ||
-        result === 'UNRESOLVED' ||
-        tracker.reopenedOnce,
-      highestObservationRevision: tracker.highestRevision,
-      latestObservedAtIso: new Date(tracker.latestObservedAtMs).toISOString(),
-      observationHistoryCount: tracker.history.length,
-    };
+      return {
+        tenantId: input.tenantId,
+        actionCommandId: input.actionCommandId,
+        actionReceiptId: input.actionReceiptId,
+        exposureId: input.exposureId,
+        result,
+        exposureDirective,
+        originalReceiptPreserved: true as const,
+        providerWriteCallCount: tracker.providerWriteCallCount,
+        automaticRetryTriggered: false as const,
+        reusedApprovalForbidden: true as const,
+        requiresNewPolicyAndApproval:
+          result === 'REVERSED' ||
+          result === 'UNRESOLVED' ||
+          tracker.reopenedOnce,
+        highestObservationRevision: tracker.highestRevision,
+        latestObservedAtIso: new Date(tracker.latestObservedAtMs).toISOString(),
+        observationHistoryCount: observationSeq,
+      };
+    });
   }
 
-  getObservationHistory(tenantId: string, actionCommandId: string) {
-    const tracker = this.trackers.get(`${tenantId}:${actionCommandId}`);
-    return tracker ? [...tracker.history] : [];
+  /**
+   * Decide what one observation means given the command's prior ordering
+   * state, and return the next state. Pure: the caller persists it.
+   */
+  private judgeObservation(
+    prior: CommandObservationTracker | null,
+    rev: number | null,
+    observedAtMs: number,
+    matchesExpected: boolean,
+    providerWriteCallCount: number,
+  ): {
+    result: ProviderObservationResult;
+    exposureDirective: ExposureReconciliationDirective;
+    tracker: CommandObservationTracker;
+  } {
+    if (!prior) {
+      return {
+        result: matchesExpected ? 'VERIFIED' : 'REVERSED',
+        exposureDirective: matchesExpected
+          ? 'CONFIRMED_CLOSED'
+          : 'REOPEN_EXPOSURE_ONCE',
+        tracker: {
+          highestRevision: rev,
+          latestObservedAtMs: observedAtMs,
+          latestStateMatchesExpected: matchesExpected,
+          reopenedOnce: !matchesExpected,
+          providerWriteCallCount,
+        },
+      };
+    }
+
+    const tracker = { ...prior };
+    const accept = (): {
+      result: ProviderObservationResult;
+      exposureDirective: ExposureReconciliationDirective;
+    } => {
+      tracker.latestStateMatchesExpected = matchesExpected;
+      if (matchesExpected) {
+        return { result: 'VERIFIED', exposureDirective: 'CONFIRMED_CLOSED' };
+      }
+      if (tracker.reopenedOnce) {
+        return {
+          result: 'REVERSED',
+          exposureDirective: 'ALREADY_REOPENED_NOOP',
+        };
+      }
+      tracker.reopenedOnce = true;
+      return { result: 'REVERSED', exposureDirective: 'REOPEN_EXPOSURE_ONCE' };
+    };
+
+    const hasBothRevisions = rev !== null && tracker.highestRevision !== null;
+    const missingOneRevision =
+      (rev === null) !== (tracker.highestRevision === null);
+
+    if (hasBothRevisions) {
+      if ((rev as number) < (tracker.highestRevision as number)) {
+        // Out-of-order stale observation (e.g. late T1 after T2)
+        return {
+          result: 'STALE_OBSERVATION_IGNORED',
+          exposureDirective: 'NONE_CANNOT_RECLOSE',
+          tracker,
+        };
+      }
+      if (
+        rev === tracker.highestRevision &&
+        matchesExpected !== tracker.latestStateMatchesExpected
+      ) {
+        // Same revision reporting contradictory states -> ambiguous ordering
+        return {
+          result: 'UNRESOLVED',
+          exposureDirective: 'REQUEST_FRESH_OBSERVATION',
+          tracker,
+        };
+      }
+      // Strictly newer or idempotent same-state revision
+      tracker.highestRevision = rev;
+      tracker.latestObservedAtMs = Math.max(
+        tracker.latestObservedAtMs,
+        observedAtMs,
+      );
+      return { ...accept(), tracker };
+    }
+
+    if (
+      missingOneRevision ||
+      (observedAtMs === tracker.latestObservedAtMs &&
+        matchesExpected !== tracker.latestStateMatchesExpected)
+    ) {
+      // Ambiguous source ordering -> never close or silently pick a winner
+      return {
+        result: 'UNRESOLVED',
+        exposureDirective: 'REQUEST_FRESH_OBSERVATION',
+        tracker,
+      };
+    }
+    if (observedAtMs < tracker.latestObservedAtMs) {
+      // Earlier timestamp than latest confirmed observation -> stale late read
+      return {
+        result: 'STALE_OBSERVATION_IGNORED',
+        exposureDirective: 'NONE_CANNOT_RECLOSE',
+        tracker,
+      };
+    }
+    tracker.latestObservedAtMs = observedAtMs;
+    return { ...accept(), tracker };
+  }
+
+  async getObservationHistory(
+    tenantId: string,
+    actionCommandId: string,
+  ): Promise<ProviderObservationHistoryEntry[]> {
+    const rows = await this.prisma.actionReconciliation.findMany({
+      where: {
+        tenant_id: tenantId,
+        action_command_id: actionCommandId,
+        observation_seq: { not: null },
+      },
+      orderBy: { observation_seq: 'asc' },
+    });
+    return rows.map((r) => ({
+      observationRevision: r.observation_revision,
+      observedAtIso: (r.observed_at as Date).toISOString(),
+      matchesExpected: r.matches_expected === true,
+      result: r.result as ProviderObservationResult,
+    }));
   }
 }
