@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useDemoState } from "@/lib/demo-state";
 import { ZoikoShieldApiClient } from "@/lib/api-client";
 import {
@@ -94,6 +94,15 @@ export default function IrRetainerPage() {
     accessReason: "Preparation for statutory regulatory inquiry filing",
   });
 
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -101,6 +110,7 @@ export default function IrRetainerPage() {
         ZoikoShieldApiClient.getIncidentRetainers(),
         ZoikoShieldApiClient.getIncidentWorkOrders(),
       ]);
+      if (!isMountedRef.current) return;
       const safeRets = Array.isArray(rets) ? rets : Array.isArray((rets as any)?.data) ? (rets as any).data : state.incidentRetainers || [];
       const safeWos = Array.isArray(wos) ? wos : Array.isArray((wos as any)?.data) ? (wos as any).data : state.incidentWorkOrders || [];
       setRetainers(safeRets);
@@ -112,13 +122,16 @@ export default function IrRetainerPage() {
       setIsDegraded(false);
       setIsStale(false);
     } catch {
+      if (!isMountedRef.current) return;
       setRetainers(state.incidentRetainers || []);
       setWorkOrders(state.incidentWorkOrders || []);
       setAuditLogs(state.legalAccessAuditLogs || []);
       setIsDegraded(true);
       setIsStale(true);
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [selectedWorkOrder, state.incidentRetainers, state.incidentWorkOrders, state.legalAccessAuditLogs]);
 
@@ -127,14 +140,30 @@ export default function IrRetainerPage() {
   }, [loadData]);
 
   useEffect(() => {
+    let cancelled = false;
     if (selectedWorkOrder) {
-      ZoikoShieldApiClient.getWorkOrderConsumption(selectedWorkOrder.id).then((res) => {
-        setConsumptionList(Array.isArray(res) ? res : Array.isArray((res as any)?.data) ? (res as any).data : state.workOrderConsumption || []);
-      });
-      ZoikoShieldApiClient.listLegalSensitiveRecords(selectedWorkOrder.id, legalAccessReason).then((res) => {
-        setLegalRecords(Array.isArray(res) ? res : Array.isArray((res as any)?.data) ? (res as any).data : state.legalSensitiveRecords || []);
-      });
+      ZoikoShieldApiClient.getWorkOrderConsumption(selectedWorkOrder.id)
+        .then((res) => {
+          if (cancelled || !isMountedRef.current) return;
+          setConsumptionList(Array.isArray(res) ? res : Array.isArray((res as any)?.data) ? (res as any).data : state.workOrderConsumption || []);
+        })
+        .catch(() => {
+          if (cancelled || !isMountedRef.current) return;
+          setConsumptionList(state.workOrderConsumption || []);
+        });
+      ZoikoShieldApiClient.listLegalSensitiveRecords(selectedWorkOrder.id, legalAccessReason)
+        .then((res) => {
+          if (cancelled || !isMountedRef.current) return;
+          setLegalRecords(Array.isArray(res) ? res : Array.isArray((res as any)?.data) ? (res as any).data : state.legalSensitiveRecords || []);
+        })
+        .catch(() => {
+          if (cancelled || !isMountedRef.current) return;
+          setLegalRecords(state.legalSensitiveRecords || []);
+        });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [selectedWorkOrder, legalAccessReason, state.workOrderConsumption, state.legalSensitiveRecords]);
 
   const activeRetainer = retainers[0] || state.incidentRetainers?.[0];
