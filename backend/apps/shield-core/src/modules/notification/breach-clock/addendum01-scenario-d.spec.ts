@@ -126,6 +126,13 @@ describe('Addendum 01 Scenario D — Later discovery expands an incident across 
     expect(
       await svc.getTenantNotices('inc-fri-night', 'tenant-b'),
     ).toHaveLength(0);
+    // Negative control: unrelated Tenant C sees neither clocks nor notices
+    expect(
+      await svc.getTenantClock('inc-fri-night', 'tenant-c'),
+    ).toBeUndefined();
+    expect(
+      await svc.getTenantNotices('inc-fri-night', 'tenant-c'),
+    ).toHaveLength(0);
 
     // Rehearsal mode: NEVER sends any external notice
     await svc.openIncident({

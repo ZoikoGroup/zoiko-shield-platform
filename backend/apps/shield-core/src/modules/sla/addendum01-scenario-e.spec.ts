@@ -143,6 +143,22 @@ describe('Addendum 01 Scenario E — Cross-month UTC outage correction & idempot
     expect(april3.nonStackingApplied).toBe(true);
     expect(april3.approvedCreditUsd).toBe(500);
     expect(april3.deltaAdjustmentUsd).toBe(0);
+
+    // Negative control: unrelated Tenant B remains unaffected by Tenant A outage corrections
+    const tenantB = await svc.assessCrossMonthOutagesAndSettleDelta({
+      tenantId: 'tenant-b',
+      contractId: 'ctr-b',
+      sourceRevision: 'outage-rev-b-1',
+      monthlyFeeUsd: 10000,
+      availabilityThresholdPercent: 99.9,
+      creditBands: baseBands,
+      outages: [],
+      priorRollingSixMonthMisses: 0,
+      originalInvoiceId: 'inv-b-2026-04',
+    });
+    expect(tenantB.totalDeltaAdjustmentUsd).toBe(0);
+    expect(tenantB.contractReviewTriggered).toBe(false);
+    expect(tenantB.autoSubscriptionCancelForbidden).toBe(true);
   });
 
   it('keeps settlement state across a restart: a new instance replays a revision as a no-op and settles only the new delta', async () => {
