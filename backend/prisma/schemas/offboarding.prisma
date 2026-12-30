@@ -188,3 +188,50 @@ model TenantOffboardingRun {
 
   @@schema("offboarding")
 }
+
+/// Addendum 01 Scenario C: one reconciliation of a restored snapshot against
+/// the external hold, erasure, delegation and entitlement authorities. A
+/// restore spans tenants, so this row is platform-wide and holds no tenant
+/// content; per-tenant outcomes are in the two tenant-keyed tables below.
+model RestoreReconciliationTarget {
+  id                   String   @id
+  snapshot_id          String
+  region               String
+  status               String // RECONCILED_READY | ISOLATED_STALE_OR_UNAVAILABLE_AUTHORITY
+  blocking_authorities String[] @default([])
+  signed_off_by        String?
+  reconciled_at        DateTime @default(now())
+
+  @@schema("offboarding")
+}
+
+/// Addendum 01 Scenario C: whether a tenant was terminated, and which of its
+/// operators were revoked, as of one restore reconciliation.
+model RestoreTenantAccessState {
+  id                   String   @id @default(uuid())
+  tenant_id            String
+  restore_id           String
+  tenant_terminated    Boolean  @default(false)
+  revoked_operator_ids String[] @default([])
+  created_at           DateTime @default(now())
+
+  @@unique([restore_id, tenant_id])
+  @@index([tenant_id])
+  @@schema("offboarding")
+}
+
+/// Addendum 01 Scenario C: the serving disposition of one restored record.
+model RestoreRecordDisposition {
+  id                           String   @id @default(uuid())
+  tenant_id                    String
+  restore_id                   String
+  record_id                    String
+  disposition                  String // SERVING_ACTIVE | RESTRICTED_LEGAL_HOLD | SUPPRESSED_DISPOSAL_QUEUED
+  hold_id                      String?
+  authorized_hold_reviewer_ids String[] @default([])
+  created_at                   DateTime @default(now())
+
+  @@unique([restore_id, tenant_id, record_id])
+  @@index([tenant_id, restore_id, disposition])
+  @@schema("offboarding")
+}

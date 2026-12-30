@@ -11,6 +11,7 @@ import 'dotenv/config';
 import 'reflect-metadata';
 import * as crypto from 'crypto';
 import { AutomatedSlaCreditSettlementService } from '../apps/shield-core/src/modules/sla/automated-sla-credit-settlement.service';
+import type { PrismaService } from '../apps/shield-core/src/prisma/prisma.service';
 
 async function main() {
   console.log('========================================================================');
@@ -18,7 +19,10 @@ async function main() {
   console.log('    Specification: ZS-T0-BE-ARCH-001 §15 (Commercial Governance & SLAs)');
   console.log('========================================================================\n');
 
-  const settlementService = new AutomatedSlaCreditSettlementService();
+  // Only evaluateAndSettleSlaCredits runs here, and it never touches the database.
+  const settlementService = new AutomatedSlaCreditSettlementService(
+    {} as PrismaService,
+  );
   const tenantId = `tenant-${crypto.randomUUID().slice(0, 8)}`;
   const monthlyContractValueUsd = 100000; // $100,000 monthly commitment
 

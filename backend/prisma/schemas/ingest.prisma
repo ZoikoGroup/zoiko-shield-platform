@@ -481,3 +481,50 @@ model DlqMessage {
 
   @@schema("ingest")
 }
+
+/// Addendum 01 Scenario A: an unrecovered half-open [start_at, end_at) feed
+/// gap. A connector that recovers keeps its gaps until a replay covers them.
+model TelemetryCoverageGap {
+  id           String   @id @default(uuid())
+  tenant_id    String
+  connector_id String
+  start_at     DateTime
+  end_at       DateTime // exclusive
+  reason       String?
+  created_at   DateTime @default(now())
+
+  @@index([tenant_id, connector_id, start_at])
+  @@schema("ingest")
+}
+
+/// Addendum 01 Scenario A: a source event already counted by a recovery
+/// replay, so replaying the same interval again counts each event once.
+model TelemetryReplayEvent {
+  id                String   @id @default(uuid())
+  tenant_id         String
+  connector_id      String
+  source_event_id   String
+  first_replayed_at DateTime @default(now())
+
+  @@unique([tenant_id, connector_id, source_event_id])
+  @@schema("ingest")
+}
+
+/// Addendum 01 Scenario A: a coverage export as it stood when taken.
+/// Append-only (a trigger rejects UPDATE, and DELETE outside tenant erasure),
+/// so a later replay can supersede an export but never alter it.
+model TelemetryCoverageExport {
+  id                          String   @id @default(uuid())
+  tenant_id                   String
+  export_id                   String
+  connector_id                String
+  exported_at                 DateTime
+  connector_healthy_at_export Boolean
+  excluded_intervals          Json
+  supersedes_export_id        String?
+  created_at                  DateTime @default(now())
+
+  @@unique([tenant_id, export_id])
+  @@index([tenant_id, connector_id])
+  @@schema("ingest")
+}

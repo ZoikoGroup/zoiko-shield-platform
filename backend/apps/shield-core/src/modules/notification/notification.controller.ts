@@ -477,7 +477,7 @@ export class NotificationController {
   }
 
   @Get('notifications/breach-incidents/:incidentId/clock')
-  getBreachClock(
+  async getBreachClock(
     @Headers('x-tenant-id') tenantId: string,
     @Param('incidentId') incidentId: string,
   ) {
@@ -487,7 +487,10 @@ export class NotificationController {
       );
     }
     const tid = requireTenantId(tenantId);
-    const clock = this.incidentBreachService.getTenantClock(incidentId, tid);
+    const clock = await this.incidentBreachService.getTenantClock(
+      incidentId,
+      tid,
+    );
     if (!clock) {
       throw new NotFoundException(
         `No breach clock for tenant in incident '${incidentId}'`,
@@ -495,7 +498,10 @@ export class NotificationController {
     }
     return {
       clock,
-      notices: this.incidentBreachService.getTenantNotices(incidentId, tid),
+      notices: await this.incidentBreachService.getTenantNotices(
+        incidentId,
+        tid,
+      ),
     };
   }
 }

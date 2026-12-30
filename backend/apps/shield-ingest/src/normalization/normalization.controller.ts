@@ -134,7 +134,7 @@ export class NormalizationController {
    * Addendum 01 Scenario A (G06-03 / G09): Record a half-open `[startIso, endIso)` feed gap.
    */
   @Post('events/coverage-gaps')
-  recordCoverageGap(
+  async recordCoverageGap(
     @Headers('x-tenant-id') headerTenantId: string,
     @Body()
     body: {
@@ -152,7 +152,7 @@ export class NormalizationController {
     const tenantId = requireTenantId(headerTenantId);
     return {
       statusCode: HttpStatus.CREATED,
-      data: this.telemetryReconciliation.recordCoverageGap(
+      data: await this.telemetryReconciliation.recordCoverageGap(
         tenantId,
         body.connectorId,
         body.startIso,
@@ -163,7 +163,7 @@ export class NormalizationController {
   }
 
   @Get('events/coverage-gaps')
-  getCoverageGaps(
+  async getCoverageGaps(
     @Headers('x-tenant-id') headerTenantId: string,
     @Query('connectorId') connectorId: string,
   ) {
@@ -173,7 +173,7 @@ export class NormalizationController {
     const tenantId = requireTenantId(headerTenantId);
     return {
       statusCode: HttpStatus.OK,
-      data: this.telemetryReconciliation.getMissingCoverageIntervals(
+      data: await this.telemetryReconciliation.getMissingCoverageIntervals(
         tenantId,
         connectorId,
       ),
@@ -181,7 +181,7 @@ export class NormalizationController {
   }
 
   @Post('events/coverage-gaps/partial-replay')
-  applyPartialRecoveryReplay(
+  async applyPartialRecoveryReplay(
     @Headers('x-tenant-id') headerTenantId: string,
     @Body()
     body: {
@@ -199,7 +199,7 @@ export class NormalizationController {
     const tenantId = requireTenantId(headerTenantId);
     return {
       statusCode: HttpStatus.OK,
-      data: this.telemetryReconciliation.applyPartialRecoveryReplay({
+      data: await this.telemetryReconciliation.applyPartialRecoveryReplay({
         tenantId,
         connectorId: body.connectorId,
         startIso: body.startIso,
@@ -210,7 +210,7 @@ export class NormalizationController {
   }
 
   @Post('events/coverage-exports')
-  createCoverageExportSnapshot(
+  async createCoverageExportSnapshot(
     @Headers('x-tenant-id') headerTenantId: string,
     @Body()
     body: {
@@ -229,7 +229,7 @@ export class NormalizationController {
     const tenantId = requireTenantId(headerTenantId);
     return {
       statusCode: HttpStatus.CREATED,
-      data: this.telemetryReconciliation.createCoverageExportSnapshot({
+      data: await this.telemetryReconciliation.createCoverageExportSnapshot({
         exportId: body.exportId,
         tenantId,
         connectorId: body.connectorId,
