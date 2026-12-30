@@ -235,6 +235,9 @@ export default function PricingPage() {
             <p className="text-slate-400 leading-relaxed">
               <strong className="text-slate-200">Contractual Source of Truth (C02):</strong> The legally operative Order Form plus applicable exhibits determine what can be charged, not marketing copy, UI slider suggestions or internal cost counters. In accordance with Invariant C07, invoices strictly reflect contracted capacity. Security alerts, incident surges, forensic triaging, and AI Copilot queries carry zero surcharge or metered penalty.
             </p>
+            <p className="text-amber-300/90 leading-relaxed">
+              <strong className="text-amber-200">Pending Commercial &amp; Legal Approval (G01-02 / G12-01):</strong> The 90-day search window and host-to-user counting rule are flagged for signed schedule and Order Form approval before commercial reliance.
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
