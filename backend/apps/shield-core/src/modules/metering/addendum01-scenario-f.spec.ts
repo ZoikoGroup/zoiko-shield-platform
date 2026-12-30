@@ -111,5 +111,21 @@ describe('Addendum 01 Scenario F — Separate sensor/user metering, catalog vers
     expect(missingVersion.autoSubstitutedNewerCatalog).toBe(false);
     expect(missingVersion.telemetryRetainedCount).toBe(4);
     expect(missingVersion.ratedAmountUsd).toBeNull();
+
+    // Negative control: unrelated Tenant B metering & catalog stay isolated
+    const tenantB = svc.evaluateSeparateUnitMetering({
+      tenantId: 'tenant-b',
+      orderId: 'ord-b-1',
+      acceptedCatalogVersionId: 'cat-v1',
+      availableCatalogVersions: catalogs,
+      periodStartIso,
+      periodEndIso,
+      sensorObservations: [{ sensorId: 'S-B1', eligible: true, occurredAtIso: '2026-04-08T10:00:00.000Z' }],
+      userObservations: [],
+    });
+    expect(tenantB.status).toBe('RATED');
+    expect(tenantB.uniqueEligibleSensorCount).toBe(1);
+    expect(tenantB.uniqueEligibleUserCount).toBe(0);
+    expect(tenantB.ratedAmountUsd).toBe(100);
   });
 });
