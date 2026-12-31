@@ -89,6 +89,38 @@ describe('Addendum 01 Scenarios A & B — Shield-Core Finding Reversal & Export 
     expect(findings['f-b-1'].status).toBe('RESOLVED');
   });
 
+  it('Scenario B: defense-in-depth blocks direct out-of-order VERIFIED observation older than last_confirmed_at from re-closing TRIAGED finding', async () => {
+    const update = jest.fn();
+    const prismaMock = {
+      finding: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'f-a-2',
+          tenant_id: 'tenant-a',
+          status: 'TRIAGED',
+          last_confirmed_at: new Date('2026-12-28T11:05:00Z'),
+        }),
+        update,
+      },
+    } as any;
+
+    const svc = new FindingService(prismaMock);
+    const outOfOrder = await svc.applyProviderReconciliationObservation({
+      tenantId: 'tenant-a',
+      findingId: 'f-a-2',
+      actionCommandId: 'cmd-2',
+      actionReceiptId: 'rcpt-t0',
+      reconciliationResult: 'VERIFIED',
+      observedAt: '2026-12-28T11:01:00Z',
+      reason: 'Stale T1 delivered after T2 reversal',
+    });
+
+    expect(outOfOrder.reclosed).toBe(false);
+    expect(outOfOrder.reopened).toBe(false);
+    expect(outOfOrder.currentStatus).toBe('TRIAGED');
+    expect(outOfOrder.requiresFreshObservation).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('Scenario A: ExportManifestService marks export PARTIAL and records half-open coverage exclusions immutably', async () => {
     const created: any[] = [];
     const prismaMock = {

@@ -103,4 +103,42 @@ describe('Addendum 01 Scenario B — Provider reverses confirmed change & late T
     expect(svc.getObservationHistory('tenant-b', 'cmd-1')).toEqual([]);
     expect(auditRows.every((r) => r.tenant_id === 'tenant-a')).toBe(true);
   });
+
+  it('flags two conflicting non-matching observedState payloads at the same observationRevision as UNRESOLVED', async () => {
+    const prismaMock = {
+      actionReconciliation: {
+        create: jest.fn(({ data }) => Promise.resolve(data)),
+      },
+    } as any;
+
+    const svc = new ReconciliationService(prismaMock);
+    const expectedState = { userAccountEnabled: false, mfaRequired: true };
+
+    const first = await svc.recordProviderObservation({
+      tenantId: 'tenant-a',
+      actionCommandId: 'cmd-conflict',
+      actionReceiptId: 'rcpt-t0',
+      exposureId: 'exp-conflict',
+      expectedState,
+      observedState: { userAccountEnabled: true, mfaRequired: true },
+      observationRevision: 3,
+      observedAt: '2026-12-28T11:10:00.000Z',
+      providerWriteCallCount: 1,
+    });
+    expect(first.result).toBe('REVERSED');
+
+    const conflict = await svc.recordProviderObservation({
+      tenantId: 'tenant-a',
+      actionCommandId: 'cmd-conflict',
+      actionReceiptId: 'rcpt-t0',
+      exposureId: 'exp-conflict',
+      expectedState,
+      observedState: { userAccountEnabled: true, mfaRequired: false },
+      observationRevision: 3,
+      observedAt: '2026-12-28T11:10:00.000Z',
+      providerWriteCallCount: 1,
+    });
+    expect(conflict.result).toBe('UNRESOLVED');
+    expect(conflict.exposureDirective).toBe('REQUEST_FRESH_OBSERVATION');
+  });
 });

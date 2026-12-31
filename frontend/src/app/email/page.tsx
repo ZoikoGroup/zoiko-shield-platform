@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, Download, RefreshCw } from "lucide-react";
 import { ZoikoShieldApiClient } from "@/lib/api-client";
 import type { EmailOverviewResponse } from "@/lib/types";
 import { EMAIL_COPY, EMAIL_STATE_COPY } from "@/lib/email-copy";
@@ -49,6 +49,36 @@ export default function EmailOverviewPage() {
     loadOverview();
   }, [loadOverview]);
 
+  const handleExportSummary = useCallback(() => {
+    if (!overview) return;
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      windowHours,
+      protectionState: overview.protectionState,
+      truthBanner: overview.truthBanner,
+      phase2ActionsLocked: overview.phase2ActionsLocked,
+      activePolicyVersion: overview.activePolicyVersion,
+      connectorsSummary: overview.connectorsSummary,
+      coverageDenominator: overview.coverageDenominator,
+      openFindingsCount: overview.openFindingsCount,
+      criticalFindingsCount: overview.criticalFindingsCount,
+      pendingActionsCount: overview.pendingActionsCount,
+      providers: overview.providers,
+      recentThreats: overview.recentThreats,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `zoikoshield-email-summary-${windowHours}h.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, [overview, windowHours]);
+
   return (
     <div className="space-y-6">
       <EmailWorkspaceHeader
@@ -70,6 +100,14 @@ export default function EmailOverviewPage() {
             <Button variant="secondary" onClick={loadOverview} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={handleExportSummary}
+              disabled={loading || !overview}
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export summary</span>
             </Button>
             <Link
               href="/email/connectors/setup"

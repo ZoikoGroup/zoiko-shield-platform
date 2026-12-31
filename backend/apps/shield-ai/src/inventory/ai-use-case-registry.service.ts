@@ -141,6 +141,21 @@ export class AiUseCaseRegistryService {
         registeredAt: now,
         updatedAt: now,
       },
+      {
+        key: 'email-bec-adjudication',
+        name: 'Email BEC & Account Takeover Guarded Adjudication',
+        owner: 'Email-Security-Lead',
+        riskTier: 'AR-2',
+        approvalStatus: 'IN_REVIEW',
+        pinnedModelVersion: 'gemini-1.5-pro-002',
+        fallbackEngine: 'Deterministic/Behavioral BEC Signal Engine',
+        humanReviewRequired: true,
+        minGroundingScore: 0.9,
+        minCitationPrecision: 0.95,
+        allowedDataClasses: ['INTERNAL_TELEMETRY', 'CONFIDENTIAL_LOGS'],
+        registeredAt: now,
+        updatedAt: now,
+      },
     ];
 
     for (const uc of defaults) {

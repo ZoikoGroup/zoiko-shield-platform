@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
+import {
+  computeCanonicalPayloadHash,
+  ConflictingRevisionPayloadError,
+} from '../../../../../libs/contracts/src/revision-envelope';
 
 export interface SlaWindowMetric {
   tenantId: string;
@@ -94,8 +98,8 @@ export class AutomatedSlaCreditSettlementService {
   );
   /** Tracks posted credit per `${tenantId}::${contractId}::${periodMonth}` for delta settlement. */
   private readonly postedCreditByMonth = new Map<string, number>();
-  /** Tracks applied revisions per `${tenantId}::${contractId}::${periodMonth}::${sourceRevision}` for idempotency. */
-  private readonly appliedRevisions = new Set<string>();
+  /** Tracks applied revisions per `${tenantId}::${contractId}::${periodMonth}::${sourceRevision}` -> canonical outcome hash for idempotency & conflict detection. */
+  private readonly appliedRevisions = new Map<string, string>();
 
   /**
    * Evaluates SLA commitments and emits a candidate credit event.
@@ -368,11 +372,24 @@ export class AutomatedSlaCreditSettlementService {
       let deltaAdjustmentUsd = 0;
       let idempotentReplayNoop = false;
 
+      const revisionOutcomeHash = computeCanonicalPayloadHash({
+        outageMinutes: maxOutageMinutes,
+        approvedCreditPercent,
+        approvedCreditUsd,
+        failedServicesCount,
+      });
+
       if (this.appliedRevisions.has(revKey)) {
+        if (this.appliedRevisions.get(revKey) !== revisionOutcomeHash) {
+          throw new ConflictingRevisionPayloadError(
+            monthKey,
+            input.sourceRevision,
+          );
+        }
         idempotentReplayNoop = true;
         deltaAdjustmentUsd = 0;
       } else {
-        this.appliedRevisions.add(revKey);
+        this.appliedRevisions.set(revKey, revisionOutcomeHash);
         deltaAdjustmentUsd = Number(
           (approvedCreditUsd - priorPostedCreditUsd).toFixed(2),
         );

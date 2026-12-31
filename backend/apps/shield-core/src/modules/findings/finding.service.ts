@@ -429,6 +429,23 @@ export class FindingService {
     }
 
     // VERIFIED (fresh, non-stale T1 confirmation)
+    // Defense-in-depth monotonic guard: an out-of-order VERIFIED observation
+    // older than last_confirmed_at can never re-close a finding.
+    if (
+      finding.last_confirmed_at &&
+      new Date(params.observedAt).getTime() <
+        new Date(finding.last_confirmed_at).getTime()
+    ) {
+      return {
+        findingId: finding.id,
+        previousStatus,
+        currentStatus: previousStatus,
+        reopened: false,
+        reclosed: false,
+        requiresFreshObservation: false,
+      };
+    }
+
     await prismaAny.finding.update({
       where: { id: finding.id },
       data: {

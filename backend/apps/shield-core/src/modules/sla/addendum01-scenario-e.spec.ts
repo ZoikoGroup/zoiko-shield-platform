@@ -1,4 +1,5 @@
 import { AutomatedSlaCreditSettlementService } from './automated-sla-credit-settlement.service';
+import { ConflictingRevisionPayloadError } from '../../../../../libs/contracts/src/revision-envelope';
 
 describe('Addendum 01 Scenario E — Cross-month UTC outage correction & idempotent SLA delta (G12-02 / G05-03 / G08-03)', () => {
   const baseBands = [{ belowPercent: 99.9, creditPercent: 5 }];
@@ -152,5 +153,72 @@ describe('Addendum 01 Scenario E — Cross-month UTC outage correction & idempot
     expect(tenantB.totalDeltaAdjustmentUsd).toBe(0);
     expect(tenantB.contractReviewTriggered).toBe(false);
     expect(tenantB.autoSubscriptionCancelForbidden).toBe(true);
+  });
+
+  it('rejects conflicting outage payload submitted under an already-applied sourceRevision while permitting identical replay', () => {
+    const svc = new AutomatedSlaCreditSettlementService();
+
+    const first = svc.assessCrossMonthOutagesAndSettleDelta({
+      tenantId: 'tenant-a',
+      contractId: 'ctr-1',
+      sourceRevision: 'outage-rev-2',
+      monthlyFeeUsd: 10000,
+      availabilityThresholdPercent: 99.9,
+      creditBands: baseBands,
+      outages: [
+        {
+          serviceId: 'svc-core',
+          startIso: '2026-04-30T23:10:00.000Z',
+          endIso: '2026-04-30T23:45:00.000Z',
+        },
+        {
+          serviceId: 'svc-core',
+          startIso: '2026-04-30T23:30:00.000Z',
+          endIso: '2026-05-01T00:20:00.000Z',
+        },
+      ],
+      originalInvoiceId: 'inv-2026-04',
+    });
+    expect(first.totalDeltaAdjustmentUsd).toBe(500);
+
+    // Equivalent unioned replay under same sourceRevision succeeds as idempotent no-op
+    const replay = svc.assessCrossMonthOutagesAndSettleDelta({
+      tenantId: 'tenant-a',
+      contractId: 'ctr-1',
+      sourceRevision: 'outage-rev-2',
+      monthlyFeeUsd: 10000,
+      availabilityThresholdPercent: 99.9,
+      creditBands: baseBands,
+      outages: [
+        {
+          serviceId: 'svc-core',
+          startIso: '2026-04-30T23:10:00.000Z',
+          endIso: '2026-05-01T00:20:00.000Z',
+        },
+      ],
+      originalInvoiceId: 'inv-2026-04',
+    });
+    expect(replay.totalDeltaAdjustmentUsd).toBe(0);
+    expect(replay.months.every((m) => m.idempotentReplayNoop)).toBe(true);
+
+    // Conflicting outage duration (120m in April instead of 50m) under same sourceRevision throws
+    expect(() =>
+      svc.assessCrossMonthOutagesAndSettleDelta({
+        tenantId: 'tenant-a',
+        contractId: 'ctr-1',
+        sourceRevision: 'outage-rev-2',
+        monthlyFeeUsd: 10000,
+        availabilityThresholdPercent: 99.9,
+        creditBands: baseBands,
+        outages: [
+          {
+            serviceId: 'svc-core',
+            startIso: '2026-04-30T22:00:00.000Z',
+            endIso: '2026-05-01T00:20:00.000Z',
+          },
+        ],
+        originalInvoiceId: 'inv-2026-04',
+      }),
+    ).toThrow(ConflictingRevisionPayloadError);
   });
 });

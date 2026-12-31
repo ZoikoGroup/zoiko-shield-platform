@@ -4,6 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import HelpDocumentationPage from "@/app/help/page";
 import TrustCenterPage from "@/app/trust/page";
 import PricingPage from "@/app/pricing/page";
+import VerifyCertificatePage from "@/app/verify-certificate/page";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
@@ -113,13 +114,33 @@ describe("Addendum 01 Phase 1 — Public Pages & Controls", () => {
   });
 
   it("Pricing & Cost Estimator (G01-02/G12-01, G12-02): omits withdrawn claims, flags 90-day search window and host-to-user rule for approval, and marks estimates indicative", async () => {
-    const { container } = render(<PricingPage />);
-    await waitFor(() => {
-      expect(screen.getByText(/Pending Commercial & Legal Approval/i)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/90-day search window/i)).toBeInTheDocument();
-    expect(screen.getByText(/host-to-user counting rule/i)).toBeInTheDocument();
-    expect(screen.getByText(/Indicative Estimate Only/i)).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/7-year HIPAA|seven-year HIPAA|zero overruns/i);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { container } = render(<PricingPage />);
+      await waitFor(() => {
+        expect(screen.getByText(/Pending Commercial & Legal Approval/i)).toBeInTheDocument();
+      });
+      expect(screen.getByText(/90-day search window/i)).toBeInTheDocument();
+      expect(screen.getByText(/host-to-user counting rule/i)).toBeInTheDocument();
+      expect(screen.getByText(/Indicative Estimate Only/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Download Indicative Estimate/i })).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(/7-year HIPAA|seven-year HIPAA|zero overruns/i);
+      const keyWarnings = errorSpy.mock.calls.filter((args) =>
+        args.some((a) => String(a).includes('unique "key" prop')),
+      );
+      expect(keyWarnings).toHaveLength(0);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("Evidence Verifier (G06-02): renders explicit public verifier gating notice", () => {
+    render(<VerifyCertificatePage />);
+    expect(
+      screen.getByText(/Public Evidence Verifier — Explicitly Gated \(G06-02\)/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/An internal or client-side offline test cannot establish public availability/i),
+    ).toBeInTheDocument();
   });
 });

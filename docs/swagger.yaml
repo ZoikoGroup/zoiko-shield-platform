@@ -64226,6 +64226,36 @@ paths:
       responses:
         '200':
           description: Hand off a verified Zoiko Mail security event to shield-core.
+  /internal/v1/email/credentials/phase2-write:
+    get:
+      tags:
+        - InternalMicroservices
+      summary: Resolve per-tenant PHASE2_WRITE credential for shield-action
+      operationId: getInternalEmailPhase2WriteCredential
+      description: Guarded by InternalAuthGuard. Returns decrypted per-tenant PHASE2_WRITE credential JSON or 404 when no active vault entry exists.
+      security:
+        - InternalServiceAuth: []
+      parameters:
+        - name: tenantId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - MICROSOFT_365
+              - GOOGLE_WORKSPACE
+      responses:
+        '200':
+          description: Active per-tenant PHASE2_WRITE credential payload.
+        '400':
+          description: Missing or invalid tenantId or provider.
+        '404':
+          description: No active PHASE2_WRITE credential found for tenant/provider.
   /api/v1/email-ingest/mail-events:
     post:
       tags:

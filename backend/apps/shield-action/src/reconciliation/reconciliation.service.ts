@@ -52,6 +52,7 @@ interface CommandObservationTracker {
   highestRevision: number | null;
   latestObservedAtMs: number;
   latestStateMatchesExpected: boolean;
+  latestObservedStateCanonical: string;
   reopenedOnce: boolean;
   providerWriteCallCount: number;
   history: Array<{
@@ -62,10 +63,7 @@ interface CommandObservationTracker {
   }>;
 }
 
-function canonicalEquals(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
-): boolean {
+function canonicalizeJson(a: Record<string, unknown>): string {
   const norm = (v: unknown): unknown => {
     if (v === null || typeof v !== 'object') return v;
     if (Array.isArray(v)) return v.map(norm);
@@ -76,7 +74,14 @@ function canonicalEquals(
     }
     return out;
   };
-  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+  return JSON.stringify(norm(a));
+}
+
+function canonicalEquals(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): boolean {
+  return canonicalizeJson(a) === canonicalizeJson(b);
 }
 
 /**
@@ -136,10 +141,9 @@ export class ReconciliationService {
       throw new Error(`Invalid observedAt timestamp: ${String(input.observedAt)}`);
     }
     const observedAtIso = new Date(observedAtMs).toISOString();
-    const matchesExpected = canonicalEquals(
-      input.expectedState,
-      input.observedState,
-    );
+    const observedStateCanonical = canonicalizeJson(input.observedState);
+    const matchesExpected =
+      canonicalizeJson(input.expectedState) === observedStateCanonical;
     const rev =
       input.observationRevision !== undefined ? input.observationRevision : null;
 
@@ -157,6 +161,7 @@ export class ReconciliationService {
         highestRevision: rev,
         latestObservedAtMs: observedAtMs,
         latestStateMatchesExpected: matchesExpected,
+        latestObservedStateCanonical: observedStateCanonical,
         reopenedOnce: !matchesExpected,
         providerWriteCallCount: input.providerWriteCallCount ?? 1,
         history: [],
@@ -174,7 +179,7 @@ export class ReconciliationService {
           exposureDirective = 'NONE_CANNOT_RECLOSE';
         } else if (
           (rev as number) === (tracker.highestRevision as number) &&
-          matchesExpected !== tracker.latestStateMatchesExpected
+          observedStateCanonical !== tracker.latestObservedStateCanonical
         ) {
           // Same revision reporting contradictory states -> ambiguous ordering
           result = 'UNRESOLVED';
@@ -187,6 +192,7 @@ export class ReconciliationService {
             observedAtMs,
           );
           tracker.latestStateMatchesExpected = matchesExpected;
+          tracker.latestObservedStateCanonical = observedStateCanonical;
           if (!matchesExpected) {
             result = 'REVERSED';
             if (tracker.reopenedOnce) {
@@ -203,7 +209,7 @@ export class ReconciliationService {
       } else if (
         missingOneRevision ||
         (observedAtMs === tracker.latestObservedAtMs &&
-          matchesExpected !== tracker.latestStateMatchesExpected)
+          observedStateCanonical !== tracker.latestObservedStateCanonical)
       ) {
         // Ambiguous source ordering -> never close or silently pick a winner
         result = 'UNRESOLVED';
@@ -215,6 +221,7 @@ export class ReconciliationService {
       } else {
         tracker.latestObservedAtMs = observedAtMs;
         tracker.latestStateMatchesExpected = matchesExpected;
+        tracker.latestObservedStateCanonical = observedStateCanonical;
         if (!matchesExpected) {
           result = 'REVERSED';
           if (tracker.reopenedOnce) {
