@@ -247,7 +247,7 @@ describe('Addendum 01 durable reconciliation state (real PostgreSQL)', () => {
   it('Scenario B: concurrent reversals from separate instances reopen the exposure once', async () => {
     const observe = (rev: number, enabled: boolean) => ({
       tenantId: tenantA,
-      actionCommandId: 'cmd-rls',
+      actionCommandId: `cmd-${tenantA}`,
       actionReceiptId: `rcpt-${tenantA}`,
       exposureId: 'exp-1',
       expectedState: { userAccountEnabled: false },
@@ -280,11 +280,14 @@ describe('Addendum 01 durable reconciliation state (real PostgreSQL)', () => {
     );
     expect(late.exposureDirective).toBe('NONE_CANNOT_RECLOSE');
     expect(late.observationHistoryCount).toBe(6);
+    // Measured from the fixture's single receipt under the service's own role.
+    expect(late.providerWriteCallCount).toBe(1);
+    expect(late.singleProviderWriteHeld).toBe(true);
     expect(
       await runWithTenantScope(tenantB, () =>
         new ReconciliationService(asService(action)).getObservationHistory(
           tenantA,
-          'cmd-rls',
+          `cmd-${tenantA}`,
         ),
       ),
     ).toEqual([]);
