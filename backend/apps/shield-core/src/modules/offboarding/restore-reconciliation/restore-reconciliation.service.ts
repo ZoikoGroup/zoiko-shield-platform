@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { PrismaService } from '../../../prisma/prisma.service';
 
 export interface ExternalAuthoritySource<T> {
   sourceName: string;
@@ -47,9 +48,7 @@ export interface SnapshotRecordItem {
 }
 
 export type RestoredRecordDisposition =
-  | 'SERVING_ACTIVE'
-  | 'RESTRICTED_LEGAL_HOLD'
-  | 'SUPPRESSED_DISPOSAL_QUEUED';
+  'SERVING_ACTIVE' | 'RESTRICTED_LEGAL_HOLD' | 'SUPPRESSED_DISPOSAL_QUEUED';
 
 export interface RestoreReconciliationResult {
   restoreId: string;
@@ -79,22 +78,6 @@ export interface RestoreReconciliationResult {
   };
 }
 
-interface ReconciledTargetState {
-  restoreId: string;
-  status: RestoreReconciliationResult['status'];
-  recordStates: Map<
-    string,
-    {
-      tenantId: string;
-      disposition: RestoredRecordDisposition;
-      authorizedHoldReviewers: Set<string>;
-      holdId?: string;
-    }
-  >;
-  revokedOperators: Set<string>;
-  terminatedTenants: Set<string>;
-}
-
 /**
  * Addendum 01 Scenario C (G05-02 / G08-02 / G02):
  * Reconciles a restored database snapshot against authoritative external
@@ -108,19 +91,26 @@ interface ReconciledTargetState {
  *  - Erased record Y is suppressed from all serving/search/export/reports/AI paths and queued for disposal.
  *  - Revoked operators and terminated tenants have zero access.
  *  - Unrelated tenants (e.g. tenant B) remain intact and untouched.
+ *
+ * The outcome is durable: offboarding.RestoreReconciliationTarget (platform
+ * wide, no tenant content), RestoreTenantAccessState and
+ * RestoreRecordDisposition (tenant-keyed, under row-level security). Every
+ * serving decision reads it back, so a restart or another replica enforces
+ * the same holds, suppressions and revocations.
  */
 @Injectable()
 export class RestoreReconciliationService {
   private readonly logger = new Logger(RestoreReconciliationService.name);
-  private readonly targets = new Map<string, ReconciledTargetState>();
 
-  reconcileRestoredSnapshot(params: {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async reconcileRestoredSnapshot(params: {
     snapshotId: string;
     region: string;
     restoredRecords: SnapshotRecordItem[];
     externalAuthorities: ExternalRestoreAuthorityBundle;
     signedOffBy?: string | null;
-  }): RestoreReconciliationResult {
+  }): Promise<RestoreReconciliationResult> {
     const startedAt = Date.now();
     const restoreId = `restore-${randomUUID()}`;
     const auth = params.externalAuthorities;
@@ -143,12 +133,15 @@ export class RestoreReconciliationService {
       this.logger.warn(
         `Restore '${restoreId}' kept isolated — external authorities unavailable/stale: ${blockingAuthorities.join(', ')}`,
       );
-      this.targets.set(restoreId, {
-        restoreId,
-        status: 'ISOLATED_STALE_OR_UNAVAILABLE_AUTHORITY',
-        recordStates: new Map(),
-        revokedOperators: new Set(),
-        terminatedTenants: new Set(),
+      await this.prisma.restoreReconciliationTarget.create({
+        data: {
+          id: restoreId,
+          snapshot_id: params.snapshotId,
+          region: params.region,
+          status: 'ISOLATED_STALE_OR_UNAVAILABLE_AUTHORITY',
+          blocking_authorities: blockingAuthorities,
+          signed_off_by: null,
+        },
       });
       return {
         restoreId,
@@ -210,8 +203,12 @@ export class RestoreReconciliationService {
     }
 
     const revokedOperators = new Set<string>();
+    const revokedByTenant = new Map<string, Set<string>>();
     for (const rev of auth.delegations.records) {
       revokedOperators.add(`${rev.tenantId}::${rev.operatorId}`);
+      const ops = revokedByTenant.get(rev.tenantId) ?? new Set<string>();
+      ops.add(rev.operatorId);
+      revokedByTenant.set(rev.tenantId, ops);
     }
 
     const terminatedTenants = new Set<string>();
@@ -278,12 +275,47 @@ export class RestoreReconciliationService {
       }
     }
 
-    this.targets.set(restoreId, {
-      restoreId,
-      status: 'RECONCILED_READY',
-      recordStates,
-      revokedOperators,
-      terminatedTenants,
+    // One access-state row per tenant the restore touches: every tenant with
+    // a restored record, a revoked operator or a terminated entitlement.
+    const touchedTenants = new Set<string>([
+      ...[...recordStates.values()].map((r) => r.tenantId),
+      ...revokedByTenant.keys(),
+      ...terminatedTenants,
+    ]);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.restoreReconciliationTarget.create({
+        data: {
+          id: restoreId,
+          snapshot_id: params.snapshotId,
+          region: params.region,
+          status: 'RECONCILED_READY',
+          blocking_authorities: [],
+          signed_off_by: params.signedOffBy ?? null,
+        },
+      });
+      if (touchedTenants.size > 0) {
+        await tx.restoreTenantAccessState.createMany({
+          data: [...touchedTenants].map((tenantId) => ({
+            tenant_id: tenantId,
+            restore_id: restoreId,
+            tenant_terminated: terminatedTenants.has(tenantId),
+            revoked_operator_ids: [...(revokedByTenant.get(tenantId) ?? [])],
+          })),
+        });
+      }
+      if (recordStates.size > 0) {
+        await tx.restoreRecordDisposition.createMany({
+          data: [...recordStates.entries()].map(([key, state]) => ({
+            tenant_id: state.tenantId,
+            restore_id: restoreId,
+            record_id: key.slice(state.tenantId.length + 2),
+            disposition: state.disposition,
+            hold_id: state.holdId ?? null,
+            authorized_hold_reviewer_ids: [...state.authorizedHoldReviewers],
+          })),
+        });
+      }
     });
 
     return {
@@ -315,70 +347,105 @@ export class RestoreReconciliationService {
     };
   }
 
+  /** Why the actor is denied ordinary access to one tenant's restored data, if they are. */
+  private async loadTenantView(
+    restoreId: string,
+    tenantId: string,
+    actorId: string,
+  ): Promise<{ denied: string | null }> {
+    const target = await this.prisma.restoreReconciliationTarget.findUnique({
+      where: { id: restoreId },
+    });
+    if (!target || target.status !== 'RECONCILED_READY') {
+      return { denied: 'TARGET_ISOLATED' };
+    }
+    const access = await this.prisma.restoreTenantAccessState.findUnique({
+      where: {
+        restore_id_tenant_id: { restore_id: restoreId, tenant_id: tenantId },
+      },
+    });
+    if (access?.tenant_terminated) {
+      return { denied: 'TENANT_TERMINATED' };
+    }
+    if ((access?.revoked_operator_ids ?? []).includes(actorId)) {
+      return { denied: 'OPERATOR_REVOKED' };
+    }
+    return { denied: null };
+  }
+
   /**
    * Query records visible to an ordinary surface (search, export, scheduled reports, AI retrieval).
    * Returns neither restricted legal-hold records (X) nor erased records (Y),
    * and returns empty + denied for revoked operators or terminated tenants.
    */
-  queryOrdinarySurface(params: {
+  async queryOrdinarySurface(params: {
     restoreId: string;
     tenantId: string;
     actorId: string;
     surface: 'SEARCH' | 'EXPORT' | 'SCHEDULED_REPORT' | 'AI_RETRIEVAL';
-  }): { allowed: boolean; reason?: string; visibleRecordIds: string[] } {
-    const target = this.targets.get(params.restoreId);
-    if (!target || target.status !== 'RECONCILED_READY') {
-      return {
-        allowed: false,
-        reason: 'TARGET_ISOLATED',
-        visibleRecordIds: [],
-      };
+  }): Promise<{
+    allowed: boolean;
+    reason?: string;
+    visibleRecordIds: string[];
+  }> {
+    const view = await this.loadTenantView(
+      params.restoreId,
+      params.tenantId,
+      params.actorId,
+    );
+    if (view.denied) {
+      return { allowed: false, reason: view.denied, visibleRecordIds: [] };
     }
-    if (target.terminatedTenants.has(params.tenantId)) {
-      return {
-        allowed: false,
-        reason: 'TENANT_TERMINATED',
-        visibleRecordIds: [],
-      };
-    }
-    if (target.revokedOperators.has(`${params.tenantId}::${params.actorId}`)) {
-      return {
-        allowed: false,
-        reason: 'OPERATOR_REVOKED',
-        visibleRecordIds: [],
-      };
-    }
-
-    const visibleRecordIds: string[] = [];
-    for (const [key, state] of target.recordStates.entries()) {
-      if (
-        state.tenantId === params.tenantId &&
-        state.disposition === 'SERVING_ACTIVE'
-      ) {
-        visibleRecordIds.push(key.split('::')[1]);
-      }
-    }
-    return { allowed: true, visibleRecordIds: visibleRecordIds.sort() };
+    const rows = await this.prisma.restoreRecordDisposition.findMany({
+      where: {
+        restore_id: params.restoreId,
+        tenant_id: params.tenantId,
+        disposition: 'SERVING_ACTIVE',
+      },
+      select: { record_id: true },
+    });
+    return {
+      allowed: true,
+      visibleRecordIds: rows.map((r) => r.record_id).sort(),
+    };
   }
 
   /**
    * Restricted legal-hold retrieval path: allows an authorized hold reviewer
    * to retrieve ONLY active legal-hold records (X), never erased records (Y).
    */
-  retrieveUnderLegalHold(params: {
+  async retrieveUnderLegalHold(params: {
     restoreId: string;
     tenantId: string;
     recordId: string;
     reviewerId: string;
-  }): { allowed: boolean; reason: string; holdId?: string } {
-    const target = this.targets.get(params.restoreId);
+  }): Promise<{ allowed: boolean; reason: string; holdId?: string }> {
+    const target = await this.prisma.restoreReconciliationTarget.findUnique({
+      where: { id: params.restoreId },
+    });
     if (!target || target.status !== 'RECONCILED_READY') {
       return { allowed: false, reason: 'TARGET_ISOLATED' };
     }
-    if (target.revokedOperators.has(`${params.tenantId}::${params.reviewerId}`)) {
+    const access = await this.prisma.restoreTenantAccessState.findUnique({
+      where: {
+        restore_id_tenant_id: {
+          restore_id: params.restoreId,
+          tenant_id: params.tenantId,
+        },
+      },
+    });
+    if ((access?.revoked_operator_ids ?? []).includes(params.reviewerId)) {
       return { allowed: false, reason: 'OPERATOR_REVOKED' };
     }
-    const state = target.recordStates.get(`${params.tenantId}::${params.recordId}`);
+    const state = await this.prisma.restoreRecordDisposition.findUnique({
+      where: {
+        restore_id_tenant_id_record_id: {
+          restore_id: params.restoreId,
+          tenant_id: params.tenantId,
+          record_id: params.recordId,
+        },
+      },
+    });
     if (!state) {
       return { allowed: false, reason: 'RECORD_NOT_FOUND' };
     }
@@ -388,13 +455,13 @@ export class RestoreReconciliationService {
     if (state.disposition !== 'RESTRICTED_LEGAL_HOLD') {
       return { allowed: false, reason: 'NOT_UNDER_LEGAL_HOLD' };
     }
-    if (!state.authorizedHoldReviewers.has(params.reviewerId)) {
+    if (!state.authorized_hold_reviewer_ids.includes(params.reviewerId)) {
       return { allowed: false, reason: 'REVIEWER_NOT_AUTHORIZED_FOR_HOLD' };
     }
     return {
       allowed: true,
       reason: 'AUTHORIZED_HOLD_REVIEW',
-      holdId: state.holdId,
+      holdId: state.hold_id ?? undefined,
     };
   }
 }

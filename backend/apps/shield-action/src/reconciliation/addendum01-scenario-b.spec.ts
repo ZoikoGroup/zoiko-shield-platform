@@ -1,18 +1,11 @@
 import { ReconciliationService } from './reconciliation.service';
+import { createInMemoryPrisma } from '../../../../libs/database/src/testing/in-memory-prisma';
+import type { PrismaService } from '../prisma/prisma.service';
 
 describe('Addendum 01 Scenario B — Provider reverses confirmed change & late T1 readback (G04-03 / G07-03 / G06-03)', () => {
   it('preserves T0 receipt, reopens exposure once on T2 reversal, rejects late T1 re-closure, flags ambiguous ordering UNRESOLVED, and triggers zero retries or reused approvals', async () => {
-    const auditRows: any[] = [];
-    const prismaMock = {
-      actionReconciliation: {
-        create: jest.fn(({ data }) => {
-          auditRows.push(data);
-          return Promise.resolve(data);
-        }),
-      },
-    } as any;
-
-    const svc = new ReconciliationService(prismaMock);
+    const prisma = createInMemoryPrisma();
+    const svc = new ReconciliationService(prisma as unknown as PrismaService);
     const expectedState = { userAccountEnabled: false };
 
     // T1: independent read confirms target state after T0 simulated write
@@ -100,18 +93,71 @@ describe('Addendum 01 Scenario B — Provider reverses confirmed change & late T
     expect(ambiguous.exposureDirective).toBe('REQUEST_FRESH_OBSERVATION');
 
     // Negative control: unrelated tenant B tracker stays isolated
-    expect(svc.getObservationHistory('tenant-b', 'cmd-1')).toEqual([]);
+    expect(await svc.getObservationHistory('tenant-b', 'cmd-1')).toEqual([]);
+    const auditRows = prisma.tables.get('ActionReconciliation') ?? [];
+    expect(auditRows).toHaveLength(5);
     expect(auditRows.every((r) => r.tenant_id === 'tenant-a')).toBe(true);
+    expect(
+      (await svc.getObservationHistory('tenant-a', 'cmd-1')).map(
+        (h) => h.result,
+      ),
+    ).toEqual([
+      'VERIFIED',
+      'REVERSED',
+      'REVERSED',
+      'STALE_OBSERVATION_IGNORED',
+      'UNRESOLVED',
+    ]);
+  });
+
+  it('judges a late T1 against ordering recorded before a restart, so it still cannot re-close the exposure', async () => {
+    const prisma = createInMemoryPrisma();
+    const observation = (
+      observationRevision: number,
+      enabled: boolean,
+      observedAt: string,
+    ) => ({
+      tenantId: 'tenant-a',
+      actionCommandId: 'cmd-restart',
+      actionReceiptId: 'rcpt-t0',
+      exposureId: 'exp-1',
+      expectedState: { userAccountEnabled: false },
+      observedState: { userAccountEnabled: enabled },
+      observationRevision,
+      observedAt,
+    });
+
+    const before = new ReconciliationService(
+      prisma as unknown as PrismaService,
+    );
+    await before.recordProviderObservation(
+      observation(1, false, '2026-12-28T11:00:00Z'),
+    );
+    const t2 = await before.recordProviderObservation(
+      observation(2, true, '2026-12-28T11:05:00Z'),
+    );
+    expect(t2.exposureDirective).toBe('REOPEN_EXPOSURE_ONCE');
+
+    // Process restart (or another replica): only the database carries over.
+    const after = new ReconciliationService(prisma as unknown as PrismaService);
+    const lateT1 = await after.recordProviderObservation(
+      observation(1, false, '2026-12-28T11:00:00Z'),
+    );
+    expect(lateT1.result).toBe('STALE_OBSERVATION_IGNORED');
+    expect(lateT1.exposureDirective).toBe('NONE_CANNOT_RECLOSE');
+    expect(lateT1.highestObservationRevision).toBe(2);
+    expect(lateT1.observationHistoryCount).toBe(3);
+
+    const t2Again = await after.recordProviderObservation(
+      observation(2, true, '2026-12-28T11:05:00Z'),
+    );
+    expect(t2Again.exposureDirective).toBe('ALREADY_REOPENED_NOOP');
+    expect(prisma.tables.get('ActionObservationTracker')).toHaveLength(1);
   });
 
   it('flags two conflicting non-matching observedState payloads at the same observationRevision as UNRESOLVED', async () => {
-    const prismaMock = {
-      actionReconciliation: {
-        create: jest.fn(({ data }) => Promise.resolve(data)),
-      },
-    } as any;
-
-    const svc = new ReconciliationService(prismaMock);
+    const prisma = createInMemoryPrisma();
+    const svc = new ReconciliationService(prisma as unknown as PrismaService);
     const expectedState = { userAccountEnabled: false, mfaRequired: true };
 
     const first = await svc.recordProviderObservation({

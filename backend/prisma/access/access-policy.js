@@ -198,6 +198,12 @@ const TABLES = {
   'partners.PartnerAgreement': { kind: 'global' },
   'partners.PartnerSettlement': { kind: 'global' },
   'partners.PartnerPrincipalContext': { kind: 'global' },
+  // Addendum 01: a breach incident and a snapshot restore each span tenants
+  // by nature. Neither row holds tenant content (the incident lists affected
+  // tenant ids for the cross-tenant disclosure guard); per-tenant clocks,
+  // notices, access states and record dispositions are tenant-keyed.
+  'notification.BreachIncident': { kind: 'global' },
+  'offboarding.RestoreReconciliationTarget': { kind: 'global' },
 
   // ---- commercial-account scoped
   'commercial.CommercialAccount': { kind: 'account', column: 'id' },

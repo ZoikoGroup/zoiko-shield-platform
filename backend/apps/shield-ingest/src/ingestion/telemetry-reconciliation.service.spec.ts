@@ -1,7 +1,9 @@
 import { TelemetryReconciliationService } from './telemetry-reconciliation.service';
+import type { PrismaService } from '../prisma/prisma.service';
 
 describe('Reconciliation E03: Telemetry Watermark Accounting', () => {
-  const svc = new TelemetryReconciliationService();
+  // The watermark counters are per-process metrics; no database is involved.
+  const svc = new TelemetryReconciliationService({} as PrismaService);
 
   it('reconciles when accepted = processed + quarantined + pending (duplicates accounted separately)', () => {
     const report = svc.reconcile({

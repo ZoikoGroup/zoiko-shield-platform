@@ -105,3 +105,41 @@ model ServiceCredit {
 
   @@schema("sla")
 }
+
+/// Addendum 01 Scenario E: the service credit currently posted for one
+/// contract month. A corrected outage revision settles only the difference
+/// against this amount, so a restart or a second replica cannot post it twice.
+model SlaCreditPosting {
+  id                     String   @id @default(uuid())
+  tenant_id              String
+  contract_id            String
+  period_month           String // YYYY-MM, UTC
+  posted_credit_usd      Decimal  @db.Decimal(14, 2)
+  last_source_revision   String
+  credit_note_invoice_id String?
+  created_at             DateTime @default(now())
+  updated_at             DateTime @updatedAt
+
+  @@unique([tenant_id, contract_id, period_month])
+  @@schema("sla")
+}
+
+/// Addendum 01 Scenario E: one row per outage revision applied to a contract
+/// month. Replaying a revision finds its row and settles nothing. Append-only
+/// (a trigger rejects UPDATE, and DELETE outside tenant erasure).
+model SlaCreditRevision {
+  id                      String   @id @default(uuid())
+  tenant_id               String
+  contract_id             String
+  period_month            String // YYYY-MM, UTC
+  source_revision         String
+  approved_credit_usd     Decimal  @db.Decimal(14, 2)
+  prior_posted_credit_usd Decimal  @db.Decimal(14, 2)
+  delta_adjustment_usd    Decimal  @db.Decimal(14, 2)
+  original_invoice_id     String?
+  applied_at              DateTime @default(now())
+
+  @@unique([tenant_id, contract_id, period_month, source_revision])
+  @@index([tenant_id, contract_id])
+  @@schema("sla")
+}

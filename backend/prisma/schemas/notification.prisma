@@ -109,3 +109,60 @@ model NotificationAcknowledgement {
 
   @@schema("notification")
 }
+
+/// Addendum 01 Scenario D: a security incident that a later discovery can
+/// expand to further tenants. Platform-wide by nature, so it is not
+/// tenant-keyed; it holds only the affected tenant identifiers, which the
+/// cross-tenant disclosure guard checks every notice against. Clocks and
+/// notices are tenant-keyed below.
+model BreachIncident {
+  id                  String   @id
+  rehearsal_mode      Boolean  @default(false)
+  affected_tenant_ids String[] @default([])
+  created_at          DateTime @default(now())
+
+  @@schema("notification")
+}
+
+/// Addendum 01 Scenario D: one tenant's independent breach clock within an
+/// incident. Adding another tenant never touches an existing clock.
+model BreachTenantClock {
+  id                     String    @id @default(uuid())
+  tenant_id              String
+  incident_id            String
+  jurisdiction           String
+  detected_at            DateTime
+  processor_awareness_at DateTime?
+  customer_notified_at   DateTime?
+  support_escalated_at   DateTime?
+  clock_start_reasoning  String
+  delay_reasoning        String?
+  created_at             DateTime  @default(now())
+
+  @@unique([incident_id, tenant_id])
+  @@index([tenant_id])
+  @@schema("notification")
+}
+
+/// Addendum 01 Scenario D: one breach notice or fallback escalation. The row
+/// is reserved as DISPATCHING before the external send, so a send whose
+/// outcome was never recorded stays visible as outstanding.
+model BreachNoticeDelivery {
+  id                      String   @id
+  tenant_id               String
+  incident_id             String
+  parent_notice_id        String?
+  revision                Int
+  channel                 String
+  subject                 String
+  body                    String
+  status                  String
+  sent_at                 DateTime
+  external_send_attempted Boolean
+  error_code              String?
+  created_at              DateTime @default(now())
+
+  @@unique([incident_id, tenant_id, revision])
+  @@index([tenant_id])
+  @@schema("notification")
+}

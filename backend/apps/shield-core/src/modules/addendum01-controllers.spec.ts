@@ -8,6 +8,8 @@ import { ServiceCreditController } from './sla/sla.controller';
 import { AutomatedSlaCreditSettlementService } from './sla/automated-sla-credit-settlement.service';
 import { MeteringController } from './metering/metering.controller';
 import { MeteringService } from './metering/metering.service';
+import { createInMemoryPrisma } from '../../../../libs/database/src/testing/in-memory-prisma';
+import type { PrismaService } from '../prisma/prisma.service';
 
 describe('Addendum 01 HTTP Controller Wiring (Scenarios B, C, D, E, F)', () => {
   it('FindingsController.applyProviderObservation wires Scenario B reversal + stale-T1 protection', async () => {
@@ -58,7 +60,9 @@ describe('Addendum 01 HTTP Controller Wiring (Scenarios B, C, D, E, F)', () => {
   });
 
   it('OffboardingController.reconcileRestore & retrieveHoldRecord enforce Scenario C tenant scoping and hold-only retrieval', async () => {
-    const restoreSvc = new RestoreReconciliationService();
+    const restoreSvc = new RestoreReconciliationService(
+      createInMemoryPrisma() as unknown as PrismaService,
+    );
     const ctrl = new OffboardingController(
       {} as any,
       {} as any,
@@ -148,8 +152,10 @@ describe('Addendum 01 HTTP Controller Wiring (Scenarios B, C, D, E, F)', () => {
     expect(erasedY.reason).toBe('RECORD_ERASED_SUPPRESSED');
   });
 
-  it('NotificationController breach-incident endpoints preserve independent tenant clocks', () => {
-    const breachSvc = new IncidentBreachNotificationService();
+  it('NotificationController breach-incident endpoints preserve independent tenant clocks', async () => {
+    const breachSvc = new IncidentBreachNotificationService(
+      createInMemoryPrisma() as unknown as PrismaService,
+    );
     const ctrl = new NotificationController(
       {} as any,
       {} as any,
@@ -159,7 +165,7 @@ describe('Addendum 01 HTTP Controller Wiring (Scenarios B, C, D, E, F)', () => {
       breachSvc,
     );
 
-    const opened = ctrl.openBreachIncident('tenant-a', {
+    const opened = await ctrl.openBreachIncident('tenant-a', {
       incidentId: 'inc-api-1',
       rehearsalMode: true,
       jurisdiction: 'EU_GDPR_ART33',
@@ -168,25 +174,29 @@ describe('Addendum 01 HTTP Controller Wiring (Scenarios B, C, D, E, F)', () => {
     });
     expect(opened.incidentId).toBe('inc-api-1');
 
-    const aware = ctrl.recordBreachAwareness('tenant-a', 'inc-api-1', {
+    const aware = await ctrl.recordBreachAwareness('tenant-a', 'inc-api-1', {
       awarenessAtIso: '2026-12-26T00:10:00Z',
       reasoning: 'Confirmed disclosure',
     });
     expect(aware.processorAwarenessAtIso).toBe('2026-12-26T00:10:00.000Z');
 
-    const clockView = ctrl.getBreachClock('tenant-a', 'inc-api-1');
+    const clockView = await ctrl.getBreachClock('tenant-a', 'inc-api-1');
     expect(clockView.clock.jurisdiction).toBe('EU_GDPR_ART33');
 
     // Cross-tenant read rejected with NotFoundException
-    expect(() => ctrl.getBreachClock('tenant-b', 'inc-api-1')).toThrow();
+    await expect(
+      ctrl.getBreachClock('tenant-b', 'inc-api-1'),
+    ).rejects.toThrow();
   });
 
-  it('ServiceCreditController.assessCrossMonth & MeteringController separate-unit/parity endpoints work end-to-end', () => {
+  it('ServiceCreditController.assessCrossMonth & MeteringController separate-unit/parity endpoints work end-to-end', async () => {
     const slaCtrl = new ServiceCreditController(
       {} as any,
-      new AutomatedSlaCreditSettlementService(),
+      new AutomatedSlaCreditSettlementService(
+        createInMemoryPrisma() as unknown as PrismaService,
+      ),
     );
-    const slaRes = slaCtrl.assessCrossMonth('tenant-a', {
+    const slaRes = await slaCtrl.assessCrossMonth('tenant-a', {
       contractId: 'ctr-1',
       sourceRevision: 'rev-1',
       monthlyFeeUsd: 10000,

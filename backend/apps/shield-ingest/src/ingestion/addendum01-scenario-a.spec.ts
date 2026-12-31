@@ -1,12 +1,16 @@
 import { TelemetryReconciliationService } from './telemetry-reconciliation.service';
+import { createInMemoryPrisma } from '../../../../libs/database/src/testing/in-memory-prisma';
+import type { PrismaService } from '../prisma/prisma.service';
 import { ReplayEngineService } from '../normalization/replay-engine.service';
 
 describe('Addendum 01 Scenario A — Repaired feed leaves a historical gap (G06-03 / G07-02 / G09)', () => {
-  it('excludes [10:00, 10:15) even after connector recovery, subtracts [10:00, 10:08) idempotently on double replay, preserves prior export, and leaves tenant B unaffected', () => {
-    const svc = new TelemetryReconciliationService();
+  it('excludes [10:00, 10:15) even after connector recovery, subtracts [10:00, 10:08) idempotently on double replay, preserves prior export, and leaves tenant B unaffected', async () => {
+    const svc = new TelemetryReconciliationService(
+      createInMemoryPrisma() as unknown as PrismaService,
+    );
 
     // Source S loses 10:00–10:15 UTC; intake resumes at 10:15 UTC
-    svc.recordCoverageGap(
+    await svc.recordCoverageGap(
       'tenant-a',
       'source-s',
       '2026-12-28T10:00:00.000Z',
@@ -15,10 +19,12 @@ describe('Addendum 01 Scenario A — Repaired feed leaves a historical gap (G06-
     );
 
     // Negative control: unrelated tenant B has no gap
-    expect(svc.getMissingCoverageIntervals('tenant-b', 'source-s')).toEqual([]);
+    expect(
+      await svc.getMissingCoverageIntervals('tenant-b', 'source-s'),
+    ).toEqual([]);
 
     // Export at 10:20 UTC after connector is healthy again -> must STILL exclude [10:00, 10:15)
-    const export1 = svc.createCoverageExportSnapshot({
+    const export1 = await svc.createCoverageExportSnapshot({
       exportId: 'exp-1020',
       tenantId: 'tenant-a',
       connectorId: 'source-s',
@@ -35,7 +41,7 @@ describe('Addendum 01 Scenario A — Repaired feed leaves a historical gap (G06-
     ]);
 
     // Partial recovery: replay [10:00, 10:08) FIRST time
-    const replay1 = svc.applyPartialRecoveryReplay({
+    const replay1 = await svc.applyPartialRecoveryReplay({
       tenantId: 'tenant-a',
       connectorId: 'source-s',
       startIso: '2026-12-28T10:00:00.000Z',
@@ -54,7 +60,7 @@ describe('Addendum 01 Scenario A — Repaired feed leaves a historical gap (G06-
     ]);
 
     // Replay [10:00, 10:08) SECOND time -> idempotent: zero new events counted, zero external actions
-    const replay2 = svc.applyPartialRecoveryReplay({
+    const replay2 = await svc.applyPartialRecoveryReplay({
       tenantId: 'tenant-a',
       connectorId: 'source-s',
       startIso: '2026-12-28T10:00:00.000Z',
@@ -73,7 +79,7 @@ describe('Addendum 01 Scenario A — Repaired feed leaves a historical gap (G06-
     ]);
 
     // New superseding export reflects only [10:08, 10:15), while prior export remains UNCHANGED
-    const export2 = svc.createCoverageExportSnapshot({
+    const export2 = await svc.createCoverageExportSnapshot({
       exportId: 'exp-1030',
       tenantId: 'tenant-a',
       connectorId: 'source-s',
@@ -90,7 +96,10 @@ describe('Addendum 01 Scenario A — Repaired feed leaves a historical gap (G06-
     );
     expect(export2.supersedesExportId).toBe('exp-1020');
 
-    const retainedExport1 = svc.getCoverageExportSnapshot('exp-1020');
+    const retainedExport1 = await svc.getCoverageExportSnapshot(
+      'tenant-a',
+      'exp-1020',
+    );
     expect(retainedExport1?.excludedIntervals[0].startIso).toBe(
       '2026-12-28T10:00:00.000Z',
     );
@@ -171,5 +180,78 @@ describe('Addendum 01 Scenario A — Repaired feed leaves a historical gap (G06-
     expect(result.ruleRevision).toBe('2.1.0');
     expect(result.outcomeChanged).toBe(true);
     expect(result.aiSummariesRequireReview).toBe(true);
+  });
+
+  it('keeps gaps, replayed event ids and exports across a restart', async () => {
+    const prisma = createInMemoryPrisma();
+    const before = new TelemetryReconciliationService(
+      prisma as unknown as PrismaService,
+    );
+    await before.recordCoverageGap(
+      'tenant-a',
+      'source-s',
+      '2026-12-28T10:00:00.000Z',
+      '2026-12-28T10:15:00.000Z',
+    );
+    await before.applyPartialRecoveryReplay({
+      tenantId: 'tenant-a',
+      connectorId: 'source-s',
+      startIso: '2026-12-28T10:00:00.000Z',
+      endIso: '2026-12-28T10:08:00.000Z',
+      sourceEventIds: ['e1', 'e2', 'e2'],
+    });
+    await before.createCoverageExportSnapshot({
+      exportId: 'exp-restart',
+      tenantId: 'tenant-a',
+      connectorId: 'source-s',
+      connectorHealthyAtExport: true,
+    });
+
+    // Process restart: only the database carries over.
+    const after = new TelemetryReconciliationService(
+      prisma as unknown as PrismaService,
+    );
+    expect(
+      await after.getMissingCoverageIntervals('tenant-a', 'source-s'),
+    ).toEqual([
+      {
+        startIso: '2026-12-28T10:08:00.000Z',
+        endIso: '2026-12-28T10:15:00.000Z',
+        reason: 'FEED_GAP',
+      },
+    ]);
+    const replayAgain = await after.applyPartialRecoveryReplay({
+      tenantId: 'tenant-a',
+      connectorId: 'source-s',
+      startIso: '2026-12-28T10:00:00.000Z',
+      endIso: '2026-12-28T10:08:00.000Z',
+      sourceEventIds: ['e1', 'e2', 'e3'],
+    });
+    expect(replayAgain.distinctEventsAccepted).toBe(1);
+    expect(replayAgain.duplicateEventsSuppressed).toBe(2);
+
+    await expect(
+      after.createCoverageExportSnapshot({
+        exportId: 'exp-restart',
+        tenantId: 'tenant-a',
+        connectorId: 'source-s',
+        connectorHealthyAtExport: true,
+      }),
+    ).rejects.toThrow('already exists and is immutable');
+    const kept = await after.getCoverageExportSnapshot(
+      'tenant-a',
+      'exp-restart',
+    );
+    expect(kept?.excludedIntervals).toEqual([
+      {
+        startIso: '2026-12-28T10:08:00.000Z',
+        endIso: '2026-12-28T10:15:00.000Z',
+        reason: 'FEED_GAP',
+      },
+    ]);
+    // Export ids are per tenant: another tenant's lookup finds nothing.
+    expect(
+      await after.getCoverageExportSnapshot('tenant-b', 'exp-restart'),
+    ).toBeUndefined();
   });
 });
