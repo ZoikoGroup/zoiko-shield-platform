@@ -54,7 +54,7 @@ interface BuiltInDetection {
 export class DetectionRegistrationService implements OnModuleInit {
   private readonly logger = new Logger(DetectionRegistrationService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   private readonly builtIns: BuiltInDetection[] = [
     {

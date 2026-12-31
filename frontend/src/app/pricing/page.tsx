@@ -260,7 +260,7 @@ export default function PricingPage() {
 
       {/* 4-Tier Plan Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {(Array.isArray(plans) ? plans : []).map((plan) => {
+        {(Array.isArray(plans) ? plans : []).map((plan, idx) => {
           const isPop = plan.isPopular;
           const monthlyRate = isAnnual
             ? plan.pricing.annualBilledMonthlyUsd
@@ -268,7 +268,7 @@ export default function PricingPage() {
 
           return (
             <div
-              key={plan.key}
+              key={plan.key || (plan as any).id || (plan as any).tierCode || idx}
               className={`relative rounded-2xl p-6 flex flex-col justify-between transition-all duration-300 ${
                 isPop
                   ? "bg-gradient-to-b from-cyan-950/40 via-raised to-canvas border-2 border-cyan-400/80 shadow-[0_0_30px_rgba(6,182,212,0.25)] ring-1 ring-cyan-400/30"
@@ -542,6 +542,41 @@ export default function PricingPage() {
                       <Receipt className="w-3.5 h-3.5" />
                       <span>Request a Governed Quote for {plan.displayName || "Selected Plan"}</span>
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const payload = {
+                          indicativeOnly: true,
+                          bindingOrder: false,
+                          guaranteedCap: false,
+                          qualification:
+                            "Indicative sizing estimate only (Invariant C02). Saved or shared estimates never convert into an order, guaranteed cap, or contracted unit rule without commercial approval.",
+                          inputs: {
+                            protectedAssetCount: assets,
+                            estimatedDailyGb: telemetryGb,
+                            requiresGovernedTriage: requires24x7,
+                            requiresSovereign,
+                          },
+                          recommendedTier: plan.displayName || "Shield Essential",
+                          generatedAtIso: new Date().toISOString(),
+                        };
+                        const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                          type: "application/json",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = "zoikoshield-indicative-estimate.json";
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="w-full py-2 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-mono font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Download Indicative Estimate (JSON)</span>
+                    </button>
                     <Link
                       href="/services"
                       className="w-full py-1 text-center text-[11px] text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1"

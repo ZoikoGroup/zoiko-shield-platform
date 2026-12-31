@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
+import {
+  computeCanonicalPayloadHash,
+  ConflictingRevisionPayloadError,
+} from '../../../../../libs/contracts/src/revision-envelope';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export interface SlaWindowMetric {
@@ -93,6 +97,13 @@ export class AutomatedSlaCreditSettlementService {
   private readonly logger = new Logger(
     AutomatedSlaCreditSettlementService.name,
   );
+  /**
+   * Tracks canonical monthly outcome hashes per revision key within this process
+   * so conflicting payloads that share the same credit band dollar amount under
+   * an already-applied sourceRevision are also rejected. Durable credit amounts
+   * are additionally checked against sla.SlaCreditRevision in PostgreSQL.
+   */
+  private readonly appliedRevisionHashes = new Map<string, string>();
 
   /**
    * Posted credit per contract month lives in sla.SlaCreditPosting and each
@@ -355,6 +366,15 @@ export class AutomatedSlaCreditSettlementService {
       const approvedCreditPercent = nonStacking
         ? highestBandPercent
         : Math.min(100, stackedBandPercent);
+      const approvedCreditUsd = Number(
+        ((input.monthlyFeeUsd * approvedCreditPercent) / 100).toFixed(2),
+      );
+      const revisionOutcomeHash = computeCanonicalPayloadHash({
+        outageMinutes: maxOutageMinutes,
+        approvedCreditPercent,
+        approvedCreditUsd,
+        failedServicesCount,
+      });
       return {
         periodMonth,
         totalMonthMinutes,
@@ -362,10 +382,9 @@ export class AutomatedSlaCreditSettlementService {
         unroundedAvailabilityPercent:
           ((totalMonthMinutes - maxOutageMinutes) / totalMonthMinutes) * 100,
         approvedCreditPercent,
-        approvedCreditUsd: Number(
-          ((input.monthlyFeeUsd * approvedCreditPercent) / 100).toFixed(2),
-        ),
+        approvedCreditUsd,
         failedServicesCount,
+        revisionOutcomeHash,
       };
     });
 
@@ -394,6 +413,8 @@ export class AutomatedSlaCreditSettlementService {
           ? Number(posting.posted_credit_usd)
           : 0;
 
+        const monthKey = `${input.tenantId}::${input.contractId}::${month.periodMonth}`;
+        const revKey = `${monthKey}::${input.sourceRevision}`;
         const applied = await tx.slaCreditRevision.findUnique({
           where: {
             tenant_id_contract_id_period_month_source_revision: {
@@ -403,6 +424,16 @@ export class AutomatedSlaCreditSettlementService {
           },
         });
         if (applied) {
+          const priorHash = this.appliedRevisionHashes.get(revKey);
+          if (
+            Number(applied.approved_credit_usd) !== month.approvedCreditUsd ||
+            (priorHash !== undefined && priorHash !== month.revisionOutcomeHash)
+          ) {
+            throw new ConflictingRevisionPayloadError(
+              monthKey,
+              input.sourceRevision,
+            );
+          }
           out.push({
             priorPostedCreditUsd,
             deltaAdjustmentUsd: 0,
@@ -448,6 +479,16 @@ export class AutomatedSlaCreditSettlementService {
       }
       return out;
     });
+
+    for (let idx = 0; idx < assessed.length; idx++) {
+      if (!settlements[idx].idempotentReplayNoop) {
+        const revKey = `${input.tenantId}::${input.contractId}::${assessed[idx].periodMonth}::${input.sourceRevision}`;
+        this.appliedRevisionHashes.set(
+          revKey,
+          assessed[idx].revisionOutcomeHash,
+        );
+      }
+    }
 
     const months: MonthlyOutageAssessmentRow[] = [];
     let breachedMonthsInRevision = 0;

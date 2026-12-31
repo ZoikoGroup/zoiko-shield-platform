@@ -154,4 +154,37 @@ describe('Addendum 01 Scenario B — Provider reverses confirmed change & late T
     expect(t2Again.exposureDirective).toBe('ALREADY_REOPENED_NOOP');
     expect(prisma.tables.get('ActionObservationTracker')).toHaveLength(1);
   });
+
+  it('flags two conflicting non-matching observedState payloads at the same observationRevision as UNRESOLVED', async () => {
+    const prisma = createInMemoryPrisma();
+    const svc = new ReconciliationService(prisma as unknown as PrismaService);
+    const expectedState = { userAccountEnabled: false, mfaRequired: true };
+
+    const first = await svc.recordProviderObservation({
+      tenantId: 'tenant-a',
+      actionCommandId: 'cmd-conflict',
+      actionReceiptId: 'rcpt-t0',
+      exposureId: 'exp-conflict',
+      expectedState,
+      observedState: { userAccountEnabled: true, mfaRequired: true },
+      observationRevision: 3,
+      observedAt: '2026-12-28T11:10:00.000Z',
+      providerWriteCallCount: 1,
+    });
+    expect(first.result).toBe('REVERSED');
+
+    const conflict = await svc.recordProviderObservation({
+      tenantId: 'tenant-a',
+      actionCommandId: 'cmd-conflict',
+      actionReceiptId: 'rcpt-t0',
+      exposureId: 'exp-conflict',
+      expectedState,
+      observedState: { userAccountEnabled: true, mfaRequired: false },
+      observationRevision: 3,
+      observedAt: '2026-12-28T11:10:00.000Z',
+      providerWriteCallCount: 1,
+    });
+    expect(conflict.result).toBe('UNRESOLVED');
+    expect(conflict.exposureDirective).toBe('REQUEST_FRESH_OBSERVATION');
+  });
 });

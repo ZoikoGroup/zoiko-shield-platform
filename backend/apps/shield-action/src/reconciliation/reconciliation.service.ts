@@ -59,14 +59,12 @@ interface CommandObservationTracker {
   highestRevision: number | null;
   latestObservedAtMs: number;
   latestStateMatchesExpected: boolean;
+  latestObservedStateCanonical: string | null;
   reopenedOnce: boolean;
   providerWriteCallCount: number;
 }
 
-function canonicalEquals(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
-): boolean {
+function canonicalizeJson(a: Record<string, unknown>): string {
   const norm = (v: unknown): unknown => {
     if (v === null || typeof v !== 'object') return v;
     if (Array.isArray(v)) return v.map(norm);
@@ -77,7 +75,7 @@ function canonicalEquals(
     }
     return out;
   };
-  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+  return JSON.stringify(norm(a));
 }
 
 /**
@@ -140,10 +138,9 @@ export class ReconciliationService {
         `Invalid observedAt timestamp: ${String(input.observedAt)}`,
       );
     }
-    const matchesExpected = canonicalEquals(
-      input.expectedState,
-      input.observedState,
-    );
+    const observedStateCanonical = canonicalizeJson(input.observedState);
+    const matchesExpected =
+      canonicalizeJson(input.expectedState) === observedStateCanonical;
     const rev =
       input.observationRevision !== undefined
         ? input.observationRevision
@@ -162,11 +159,37 @@ export class ReconciliationService {
       const row = await tx.actionObservationTracker.findUnique({
         where: trackerWhere,
       });
+      let latestObservedStateCanonical: string | null = null;
+      if (row && typeof tx.actionReconciliation?.findFirst === 'function') {
+        const latestRow = await tx.actionReconciliation.findFirst({
+          where: {
+            tenant_id: input.tenantId,
+            action_command_id: input.actionCommandId,
+            ...(row.highest_revision !== null
+              ? { observation_revision: row.highest_revision }
+              : { observed_at: row.latest_observed_at }),
+            result: { in: ['VERIFIED', 'REVERSED'] },
+          },
+          orderBy: { observation_seq: 'desc' },
+        });
+        if (latestRow?.observed_state) {
+          try {
+            const parsed = JSON.parse(latestRow.observed_state) as Record<
+              string,
+              unknown
+            >;
+            latestObservedStateCanonical = canonicalizeJson(parsed);
+          } catch {
+            latestObservedStateCanonical = null;
+          }
+        }
+      }
       const prior: CommandObservationTracker | null = row
         ? {
             highestRevision: row.highest_revision,
             latestObservedAtMs: row.latest_observed_at.getTime(),
             latestStateMatchesExpected: row.latest_state_matches_expected,
+            latestObservedStateCanonical,
             reopenedOnce: row.reopened_once,
             providerWriteCallCount: row.provider_write_call_count,
           }
@@ -177,6 +200,7 @@ export class ReconciliationService {
         rev,
         observedAtMs,
         matchesExpected,
+        observedStateCanonical,
         input.providerWriteCallCount ?? 1,
       );
       const observationSeq = (row?.observation_count ?? 0) + 1;
@@ -251,6 +275,7 @@ export class ReconciliationService {
     rev: number | null,
     observedAtMs: number,
     matchesExpected: boolean,
+    observedStateCanonical: string,
     providerWriteCallCount: number,
   ): {
     result: ProviderObservationResult;
@@ -267,6 +292,7 @@ export class ReconciliationService {
           highestRevision: rev,
           latestObservedAtMs: observedAtMs,
           latestStateMatchesExpected: matchesExpected,
+          latestObservedStateCanonical: observedStateCanonical,
           reopenedOnce: !matchesExpected,
           providerWriteCallCount,
         },
@@ -279,6 +305,7 @@ export class ReconciliationService {
       exposureDirective: ExposureReconciliationDirective;
     } => {
       tracker.latestStateMatchesExpected = matchesExpected;
+      tracker.latestObservedStateCanonical = observedStateCanonical;
       if (matchesExpected) {
         return { result: 'VERIFIED', exposureDirective: 'CONFIRMED_CLOSED' };
       }
@@ -307,7 +334,9 @@ export class ReconciliationService {
       }
       if (
         rev === tracker.highestRevision &&
-        matchesExpected !== tracker.latestStateMatchesExpected
+        (matchesExpected !== tracker.latestStateMatchesExpected ||
+          (tracker.latestObservedStateCanonical !== null &&
+            observedStateCanonical !== tracker.latestObservedStateCanonical))
       ) {
         // Same revision reporting contradictory states -> ambiguous ordering
         return {
@@ -328,7 +357,9 @@ export class ReconciliationService {
     if (
       missingOneRevision ||
       (observedAtMs === tracker.latestObservedAtMs &&
-        matchesExpected !== tracker.latestStateMatchesExpected)
+        (matchesExpected !== tracker.latestStateMatchesExpected ||
+          (tracker.latestObservedStateCanonical !== null &&
+            observedStateCanonical !== tracker.latestObservedStateCanonical)))
     ) {
       // Ambiguous source ordering -> never close or silently pick a winner
       return {

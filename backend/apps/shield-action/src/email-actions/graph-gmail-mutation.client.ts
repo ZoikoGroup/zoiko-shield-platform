@@ -90,7 +90,11 @@ export class EnvEmailProviderCredentialResolver implements EmailProviderCredenti
       };
     }
 
-    const entry = this.readConfiguredEntry(tenantId, provider);
+    const vaultEntry = await this.readVaultEntry(tenantId, provider);
+    const entry =
+      vaultEntry !== undefined
+        ? vaultEntry
+        : this.readConfiguredEntry(tenantId, provider);
     if (!entry) {
       return null;
     }
@@ -123,6 +127,56 @@ export class EnvEmailProviderCredentialResolver implements EmailProviderCredenti
 
   clearCache(): void {
     this.tokenCache.clear();
+  }
+
+  /**
+   * Resolves a per-tenant `PHASE2_WRITE` credential from `shield-core`'s
+   * encrypted vault when `SHIELD_CORE_INTERNAL_URL` is configured.
+   * Returns `undefined` when vault URL is not configured (allowing env fallback),
+   * or `null` when the vault reports no active entry (fail closed).
+   */
+  private async readVaultEntry(
+    tenantId: string,
+    provider: EmailMutationProvider,
+  ): Promise<StoredProviderCredentialEntry | null | undefined> {
+    const baseUrl = process.env.SHIELD_CORE_INTERNAL_URL?.trim();
+    if (!baseUrl) {
+      return undefined;
+    }
+    const url =
+      `${baseUrl.replace(/\/$/, '')}/internal/v1/email/credentials/phase2-write` +
+      `?tenantId=${encodeURIComponent(tenantId)}&provider=${encodeURIComponent(provider)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5_000);
+    try {
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      const svcToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+      if (svcToken) {
+        headers['x-internal-service-token'] = svcToken;
+      }
+      const response = await this.fetchFn(url, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      });
+      if (response.status === 404) {
+        return null;
+      }
+      if (!response.ok) {
+        this.logger.warn(
+          `Vault lookup failed for ${tenantId}/${provider} (HTTP ${response.status})`,
+        );
+        return null;
+      }
+      return (await response.json()) as StoredProviderCredentialEntry;
+    } catch (err) {
+      this.logger.warn(
+        `Vault lookup error for ${tenantId}/${provider}: ${(err as Error).message}`,
+      );
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private readConfiguredEntry(

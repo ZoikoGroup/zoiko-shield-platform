@@ -397,6 +397,19 @@ function normalizeCertificate(input: any): VerificationCertificate {
         </div>
       </div>
 
+      {/* Addendum 01 §02 (G06-02): Explicit public verifier gating disclosure */}
+      <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-3">
+        <Lock className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <p className="font-bold text-amber-100">
+            Public Evidence Verifier — Explicitly Gated (G06-02)
+          </p>
+          <p className="text-amber-200/90 leading-relaxed">
+            Public verifier availability remains explicitly gated until independent G06-02 release conditions pass. An internal or client-side offline test cannot establish public availability.
+          </p>
+        </div>
+      </div>
+
       {isVerifying && (
         <LoadingState
           title="Verifying Cryptographic Attestations..."

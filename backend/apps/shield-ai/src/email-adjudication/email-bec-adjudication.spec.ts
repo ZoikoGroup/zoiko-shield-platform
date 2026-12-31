@@ -3,6 +3,8 @@ import {
   wilsonInterval95,
 } from './email-bec-adjudication.service';
 import type { EmailLlmReviewPort } from './email-llm-review.port';
+import { AiDecisionLedgerService } from '../outputs/ai-decision-ledger.service';
+import { AiUseCaseRegistryService } from '../inventory/ai-use-case-registry.service';
 
 describe('EmailBecAdjudicationService (T23, T24, S03, S04, E12)', () => {
   const service = new EmailBecAdjudicationService();
@@ -165,5 +167,24 @@ describe('EmailBecAdjudicationService (T23, T24, S03, S04, E12)', () => {
     expect(bench.precisionCi95.n).toBe(2);
     expect(bench.nativeBaselineRecallDenominator).toBe(2);
     expect(bench.nativeBaselineRecallOfConfirmed).toBe(0.5);
+  });
+
+  it('records decision trace in AiDecisionLedgerService using registered email-bec-adjudication use case', async () => {
+    const ledger = new AiDecisionLedgerService();
+    const registry = new AiUseCaseRegistryService();
+    const tracedService = new EmailBecAdjudicationService(
+      undefined,
+      ledger,
+      registry,
+    );
+
+    const uc = registry.getUseCase('email-bec-adjudication');
+    expect(uc.riskTier).toBe('AR-2');
+
+    const result = await tracedService.evaluateFinding(finding());
+    expect(result.decisionTraceId).toMatch(/^ai-dec-/);
+    const trace = ledger.getDecisionRecord('tenant-1', result.decisionTraceId!);
+    expect(trace.useCaseId).toBe('email-bec-adjudication');
+    expect(trace.tenantId).toBe('tenant-1');
   });
 });

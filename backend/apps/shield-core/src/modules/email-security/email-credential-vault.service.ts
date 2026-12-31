@@ -228,4 +228,30 @@ export class EmailCredentialVaultService {
     });
     return count > 0;
   }
+
+  /**
+   * Reveals the most recent active secret for `(tenantId, purpose, provider)`,
+   * or returns `null` if no non-revoked, non-expired secret exists.
+   */
+  async revealLatestActive(
+    tenantId: string,
+    purpose: EmailCredentialPurpose,
+    provider: string,
+  ): Promise<string | null> {
+    const row = await this.prisma.emailCredentialSecret.findFirst({
+      where: {
+        tenant_id: tenantId,
+        purpose,
+        provider,
+        revoked_at: null,
+        OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }],
+      },
+      orderBy: { created_at: 'desc' },
+      select: { id: true },
+    });
+    if (!row) {
+      return null;
+    }
+    return this.reveal(tenantId, row.id, purpose);
+  }
 }

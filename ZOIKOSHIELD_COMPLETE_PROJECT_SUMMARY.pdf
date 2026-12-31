@@ -1,0 +1,535 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R 9 0 R 11 0 R 13 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+6 0 obj
+<< /Length 7990 >>
+stream
+0.059 0.090 0.165 rg
+0.00 813.89 595.28 28.00 re f
+1.000 1.000 1.000 rg
+BT /F2 8 Tf 44.00 823.89 Td (ZOIKOSHIELD PLATFORM  |  COMPLETE ENGINEERING & RECONCILIATION SUMMARY) Tj ET
+0.059 0.090 0.165 rg
+BT /F2 14.5 Tf 44.00 787.89 Td (ZoikoShield Platform -- Complete Engineering, Reconciliation &) Tj ET
+BT /F2 14.5 Tf 44.00 769.89 Td (Closure Summary) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 9 Tf 44.00 743.89 Td (Document ID: ZS-COMPLETE-SUMMARY-2026-12-31) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 9 Tf 44.00 731.89 Td (Date: 2026-12-31) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 9 Tf 44.00 719.89 Td (Branch: Aditya \(base commit 6bdd010 + verified working-tree updates\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 9 Tf 44.00 707.89 Td (Scope: End-to-end summary of the ZoikoShield platform architecture, G0/G1/G2 reconciliation) Tj ET
+BT /F1 9 Tf 44.00 695.89 Td (\(ZS-TRUST-001, ZS-ENG-REC-001, ZS-ENG-REC-001 / ADDENDUM 01\), Email Security \(ZS-ZM-ENG-003 /) Tj ET
+BT /F1 9 Tf 44.00 683.89 Td (ZS-UX-EMTI-001\), latest code completions, test verification, and remaining external release) Tj ET
+BT /F1 9 Tf 44.00 671.89 Td (blockers.) Tj ET
+0.796 0.835 0.882 RG
+0.60 w 44.00 655.89 m 551.28 655.89 l S
+0.059 0.463 0.431 rg
+BT /F2 11.5 Tf 44.00 637.89 Td (1. Platform Architecture & Service Topology) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 9 Tf 44.00 616.89 Td (ZoikoShield is a single-stack TypeScript monorepo \(Next.js 15 frontend/BFF + NestJS / Prisma /) Tj ET
+BT /F1 9 Tf 44.00 604.89 Td (PostgreSQL backend services\) with strict database schema isolation, fail-closed PostgreSQL) Tj ET
+BT /F1 9 Tf 44.00 592.89 Td (Row-Level Security \(RLS\), and governed action execution:) Tj ET
+0.059 0.090 0.165 rg
+44.00 569.39 507.28 17.50 re f
+0.820 0.850 0.900 RG
+44.00 569.39 507.28 17.50 re s
+1.000 1.000 1.000 rg
+BT /F2 7.8 Tf 48.00 576.89 Td (Service / App) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.8 Tf 140.00 576.89 Td (Path) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.8 Tf 270.00 576.89 Td (Port) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.8 Tf 320.00 576.89 Td (Primary Responsibility) Tj ET
+0.973 0.980 0.988 rg
+44.00 530.89 507.28 38.50 re f
+0.820 0.850 0.900 RG
+44.00 530.89 507.28 38.50 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 559.39 Td (Frontend / BFF) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 559.39 Td (frontend/) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 559.39 Td (3000) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 559.39 Td (Control plane UI \(78 built routes + middleware\) and) Tj ET
+BT /F1 7.8 Tf 320.00 548.89 Td (same-origin BFF proxy \(/api/v1/[...slug],) Tj ET
+BT /F1 7.8 Tf 320.00 538.39 Td (/api/public/chat/v1/[...path]\)) Tj ET
+0.820 0.850 0.900 RG
+44.00 481.89 507.28 49.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 520.89 Td (shield-core) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 520.89 Td (backend/apps/shield-core) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 520.89 Td (3001) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 520.89 Td (Tenancy, IAM/RBAC, Cedar policy lifecycle, cases,) Tj ET
+BT /F1 7.8 Tf 320.00 510.39 Td (detection registry, controls, compliance,) Tj ET
+BT /F1 7.8 Tf 320.00 499.89 Td (billing/commercial, notifications, onboarding,) Tj ET
+BT /F1 7.8 Tf 320.00 489.39 Td (offboarding, email security) Tj ET
+0.973 0.980 0.988 rg
+44.00 432.89 507.28 49.00 re f
+0.820 0.850 0.900 RG
+44.00 432.89 507.28 49.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 471.89 Td (shield-ingest) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 471.89 Td (backend/apps/shield-ingest) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 471.89 Td (3002) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 471.89 Td (Connector registry/runtime, OCSF normalization,) Tj ET
+BT /F1 7.8 Tf 320.00 461.39 Td (webhook HMAC + replay guard, quarantine,) Tj ET
+BT /F1 7.8 Tf 320.00 450.89 Td (outbox/DLQ, stream detection, telemetry) Tj ET
+BT /F1 7.8 Tf 320.00 440.39 Td (reconciliation) Tj ET
+0.820 0.850 0.900 RG
+44.00 383.89 507.28 49.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 422.89 Td (shield-ai) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 422.89 Td (backend/apps/shield-ai) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 422.89 Td (3003) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 422.89 Td (Single model gateway, GroundingGateGuard) Tj ET
+BT /F1 7.8 Tf 320.00 412.39 Td (\(AR-1/2/3\), prompt guardrails, safe degradation,) Tj ET
+BT /F1 7.8 Tf 320.00 401.89 Td (threat hunting copilot, BEC adjudication,) Tj ET
+BT /F1 7.8 Tf 320.00 391.39 Td (drift/supply-chain monitors) Tj ET
+0.973 0.980 0.988 rg
+44.00 334.89 507.28 49.00 re f
+0.820 0.850 0.900 RG
+44.00 334.89 507.28 49.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 373.89 Td (shield-action) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 373.89 Td (backend/apps/shield-action) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 373.89 Td (3004) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 373.89 Td (Signed command broker, Cedar tenant isolation &) Tj ET
+BT /F1 7.8 Tf 320.00 363.39 Td (policy evaluation, dual-custody quorum, freeze) Tj ET
+BT /F1 7.8 Tf 320.00 352.89 Td (controller, blast-radius evaluator, provider) Tj ET
+BT /F1 7.8 Tf 320.00 342.39 Td (executors & email action adapter) Tj ET
+0.820 0.850 0.900 RG
+44.00 306.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 324.89 Td (shield-anchor) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 324.89 Td (backend/apps/shield-anchor) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 324.89 Td (3005) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 324.89 Td (Merkle checkpoints \(ZS-MERKLE-V1/V2\), hybrid ECDSA) Tj ET
+BT /F1 7.8 Tf 320.00 314.39 Td (P-256 + ML-DSA-65 signer, witness providers) Tj ET
+0.973 0.980 0.988 rg
+44.00 278.89 507.28 28.00 re f
+0.820 0.850 0.900 RG
+44.00 278.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 296.89 Td (shield-public-assistant) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 296.89 Td (backend/apps/shield-public-assistant) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 296.89 Td (3006) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 296.89 Td (Isolated anonymous public assistant BFF \(no tenant) Tj ET
+BT /F1 7.8 Tf 320.00 286.39 Td (DB role or internal service URLs\)) Tj ET
+0.820 0.850 0.900 RG
+44.00 250.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 268.89 Td (verifier-cli) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 268.89 Td (backend/apps/verifier-cli) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 268.89 Td (offline) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 268.89 Td (Zero-dependency standalone offline audit package) Tj ET
+BT /F1 7.8 Tf 320.00 258.39 Td (verifier) Tj ET
+0.973 0.980 0.988 rg
+44.00 222.89 507.28 28.00 re f
+0.820 0.850 0.900 RG
+44.00 222.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 240.89 Td (independent-verifier) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 140.00 240.89 Td (backend/tools/independent-verifier) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 270.00 240.89 Td (offline) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 320.00 240.89 Td (Standalone cryptographic & witness verification) Tj ET
+BT /F1 7.8 Tf 320.00 230.39 Td (tool \(18 / 18 tests passing\)) Tj ET
+0.796 0.835 0.882 RG
+0.60 w 44.00 202.89 m 551.28 202.89 l S
+0.059 0.463 0.431 rg
+BT /F2 11.5 Tf 44.00 184.89 Td (2. Phase-by-Phase Engineering & Reconciliation History) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 10 Tf 44.00 161.89 Td (Phase A -- Core Platform & G0 Email Security \(ZS-ZM-ENG-003 v3.0 & ZS-UX-EMTI-001) Tj ET
+BT /F2 10 Tf 44.00 148.89 Td (v1.0\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 135.89 Td (* Immutable Hash-Chained Audit Log: EmailAccessAuditEvent uses per-tenant hash chains \(seq,) Tj ET
+BT /F1 8.8 Tf 60.00 124.39 Td (prev_hash, event_hash\) under per-tenant advisory locks with DB triggers rejecting) Tj ET
+BT /F1 8.8 Tf 60.00 112.89 Td (UPDATE/TRUNCATE and DELETE outside tenant erasure transactions.) Tj ET
+0.400 0.450 0.520 rg
+BT /F1 8 Tf 44.00 24.00 Td (ZS-COMPLETE-SUMMARY-2026-12-31   |   Page 1 of 4) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 6 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>
+endobj
+8 0 obj
+<< /Length 7552 >>
+stream
+0.059 0.090 0.165 rg
+0.00 813.89 595.28 28.00 re f
+1.000 1.000 1.000 rg
+BT /F2 8 Tf 44.00 823.89 Td (ZOIKOSHIELD PLATFORM  |  COMPLETE ENGINEERING & RECONCILIATION SUMMARY) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 787.89 Td (* OAuth PKCE & Crown-Jewel Credential Vault: email-oauth.service.ts implements server-side) Tj ET
+BT /F1 8.8 Tf 60.00 776.39 Td (state + PKCE S256 code exchange; EmailCredentialVaultService encrypts secrets with) Tj ET
+BT /F1 8.8 Tf 60.00 764.89 Td (per-secret AES-256-GCM data keys wrapped by Cloud KMS \(EMAIL_CREDENTIAL_KMS_KEY, failing) Tj ET
+BT /F1 8.8 Tf 60.00 753.39 Td (closed in production\) with tenant/purpose/provider AAD binding and crypto-shredding on) Tj ET
+BT /F1 8.8 Tf 60.00 741.89 Td (revocation.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 730.39 Td (* Email Action Governance & Fail-Closed Mutation: EmailActionAdapterService enforces) Tj ET
+BT /F1 8.8 Tf 60.00 718.89 Td (ActionAuthorityService \(R0-R4\), FreezeControllerService, BlastRadiusEvaluatorService,) Tj ET
+BT /F1 8.8 Tf 60.00 707.39 Td (CedarTenantIsolationService, PerTenantCommandSignerService, mandatory approval freshness,) Tj ET
+BT /F1 8.8 Tf 60.00 695.89 Td (and a 50-target mass-action ceiling. GraphGmailMutationClient requires) Tj ET
+BT /F1 8.8 Tf 60.00 684.39 Td (EmailProviderMutationPort receipts for VERIFIED and returns NOT_EXECUTED or UNKNOWN on) Tj ET
+BT /F1 8.8 Tf 60.00 672.89 Td (unconfigured/ambiguous provider outcomes.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 661.39 Td (* Email UI \(WF-01 through WF-14\): Built /email workspace pages with UTC/local toggle,) Tj ET
+BT /F1 8.8 Tf 60.00 649.89 Td (explicit STALE/denied/partial states, axe accessibility checks, and optimistic concurrency) Tj ET
+BT /F1 8.8 Tf 60.00 638.39 Td (\(409 STALE_VERSION\) on analyst edits.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 10 Tf 44.00 620.89 Td (Phase B -- Master Reconciliation \(ZS-TRUST-001 & ZS-ENG-REC-001, Pass 1 & Pass 2\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 607.89 Td (* Public Trust & Claim Governance \(W01-W13\):) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 596.39 Td (* Removed unsubstantiated "Autonomous SecOps", static uptime/RPO/RTO/pass-rate literals,) Tj ET
+BT /F1 8.8 Tf 70.00 584.89 Td (and hardcoded compliance scores; added "Control mapping, not certification" on) Tj ET
+BT /F1 8.8 Tf 70.00 573.39 Td (/compliance.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 561.89 Td (* Gated deferred regulatory packs \(DORA, NIS2, PCI DSS\) behind) Tj ET
+BT /F1 8.8 Tf 70.00 550.39 Td (NEXT_PUBLIC_ENABLED_FRAMEWORKS \(defaulting to SOC2,ISO27001\) and) Tj ET
+BT /F1 8.8 Tf 70.00 538.89 Td (ENABLE_DEFERRED_SECTOR_PACKS=false.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 527.39 Td (* Added config-driven subprocessor disclosure \(trust-config.ts\),) Tj ET
+BT /F1 8.8 Tf 70.00 515.89 Td (/.well-known/security.txt, /robots.txt, /sitemap.xml, and neutral legal entity wording) Tj ET
+BT /F1 8.8 Tf 70.00 504.39 Td (pending Legal confirmation.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 492.89 Td (* Enforced docs/reconciliation/claim-register.json \(13 claims\) via CI gate npm run) Tj ET
+BT /F1 8.8 Tf 70.00 481.39 Td (check:claim-register and npm run check:ungrounded-terms.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 469.89 Td (* Historical Defects \(R01-R14\):) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 458.39 Td (* Aligned onboarding DTOs, Idempotency-Key support, and retentionPolicyRef \(R01\); moved) Tj ET
+BT /F1 8.8 Tf 70.00 446.89 Td (invite tokens out of URL paths/logs \(R02\); seeded canonical roles \(TENANT_ADMIN,) Tj ET
+BT /F1 8.8 Tf 70.00 435.39 Td (SECURITY_ANALYST, AUDITOR\) and wired member invitation email delivery \(R03, R04\); fixed) Tj ET
+BT /F1 8.8 Tf 70.00 423.89 Td (typed auth/authz error states \(R05\); removed localStorage/demo fallbacks \(R06, R07, R10\);) Tj ET
+BT /F1 8.8 Tf 70.00 412.39 Td (eliminated fake DELIVERED email/Slack/Teams statuses \(R08, R09\); fixed BUG-01 notification) Tj ET
+BT /F1 8.8 Tf 70.00 400.89 Td (inbox search \(R11\); enforced production fail-closed dual-custody & BFF proxy guards \(R12,) Tj ET
+BT /F1 8.8 Tf 70.00 389.39 Td (R13, R14\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 377.89 Td (* Engineering Controls \(E01-E15\):) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 366.39 Td (* Fixed cross-tenant SSE/SCIM/vector-store/attack-path/invoice-export boundaries \(E01,) Tj ET
+BT /F1 8.8 Tf 70.00 354.89 Td (E06, E15\), added SSRF egress validation \(E02\), outbox telemetry. ownership & backoff) Tj ET
+BT /F1 8.8 Tf 70.00 343.39 Td (\(E03\), golden detection corpus \(E04\), fail-safe SIMULATION defaults & UNKNOWN timeout) Tj ET
+BT /F1 8.8 Tf 70.00 331.89 Td (receipts \(E07, E08\), AI circuit-breaker & AR-3 grounding enforcement \(E09\), offline) Tj ET
+BT /F1 8.8 Tf 70.00 320.39 Td (verifier-cli & independent-verifier tamper/split-view detection \(E10\),) Tj ET
+BT /F1 8.8 Tf 70.00 308.89 Td (CoreAssuranceEvaluatorService freshness checks \(E11\), offboarding PARTIAL rejection \(E13\),) Tj ET
+BT /F1 8.8 Tf 70.00 297.39 Td (and IaC/K8s network policy hardening \(E14\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 285.89 Td (* Fixed BUG-02 \(Findings\) and BUG-03 \(Executive Risk\) UI/API wiring.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 10 Tf 44.00 268.39 Td (Phase C -- Addendum 01 Acceptance Amendments \(ZS-ENG-REC-001 / ADDENDUM 01, 28) Tj ET
+BT /F2 10 Tf 44.00 255.39 Td (Dec 2026\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 242.39 Td (* Sec.02 & Sec.07 Public Copy, Pricing & Status Freshness: Updated /pricing and /trust with) Tj ET
+BT /F1 8.8 Tf 60.00 230.89 Td (approved overage/retention wording, indicative-only estimator qualification, automatic UTC) Tj ET
+BT /F1 8.8 Tf 60.00 219.39 Td (expiry of elapsed maintenance windows, and "Status unavailable" fail-closed health) Tj ET
+BT /F1 8.8 Tf 60.00 207.89 Td (\(CapabilityStatusService, CLM-011/012/013\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 196.39 Td (* Sec.08 Revision & Idempotency Envelope: Added shared RevisedDecisionEnvelope and) Tj ET
+BT /F1 8.8 Tf 60.00 184.89 Td (RevisionIdempotencyGuard \(backend/libs/contracts/src/revision-envelope.ts\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 173.39 Td (* Scenario A \(Repaired Feed Gap & Replay\): Half-open [start, end\) coverage gaps, idempotent) Tj ET
+BT /F1 8.8 Tf 60.00 161.89 Td (partial-recovery replay subtraction \(externalActionsTriggered: 0\), immutable export) Tj ET
+BT /F1 8.8 Tf 60.00 150.39 Td (snapshots \(TelemetryReconciliationService, ReplayEngineService, ExportManifestService\), and) Tj ET
+BT /F1 8.8 Tf 60.00 138.89 Td (tenant-scoped AI summary invalidation \(AiOutputService\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 127.39 Td (* Scenario B \(Provider Reversal & Late T1 Readback\): Monotonic provider observation ordering) Tj ET
+BT /F1 8.8 Tf 60.00 115.89 Td (\(T1/T2/late-T1/ambiguous UNRESOLVED, zero automatic retries, no reused approvals\) in) Tj ET
+BT /F1 8.8 Tf 60.00 104.39 Td (ReconciliationService and one-time exposure reopen in FindingService.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 92.89 Td (* Scenario C \(Snapshot Restore vs Legal Hold & Erasure\): Fail-closed post-restore) Tj ET
+BT /F1 8.8 Tf 60.00 81.39 Td (external-authority reconciliation gate \(RestoreReconciliationService\) restricting legal-hold) Tj ET
+BT /F1 8.8 Tf 60.00 69.89 Td (X to authorized reviewers and suppressing erased Y.) Tj ET
+0.400 0.450 0.520 rg
+BT /F1 8 Tf 44.00 24.00 Td (ZS-COMPLETE-SUMMARY-2026-12-31   |   Page 2 of 4) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 8 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>
+endobj
+10 0 obj
+<< /Length 7645 >>
+stream
+0.059 0.090 0.165 rg
+0.00 813.89 595.28 28.00 re f
+1.000 1.000 1.000 rg
+BT /F2 8 Tf 44.00 823.89 Td (ZOIKOSHIELD PLATFORM  |  COMPLETE ENGINEERING & RECONCILIATION SUMMARY) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 787.89 Td (* Scenario D \(Multi-Tenant Incident Expansion & Breach Clocks\): Independent) Tj ET
+BT /F1 8.8 Tf 60.00 776.39 Td (per-tenant/jurisdiction breach clocks, failed-primary fallback escalation, linked phased) Tj ET
+BT /F1 8.8 Tf 60.00 764.89 Td (notices, cross-tenant leak blocking, and rehearsal suppression) Tj ET
+BT /F1 8.8 Tf 60.00 753.39 Td (\(IncidentBreachNotificationService\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 741.89 Td (* Scenario E \(Cross-Month UTC Outage & Idempotent SLA Delta\): Union-before-UTC-month-split) Tj ET
+BT /F1 8.8 Tf 60.00 730.39 Td (outage calculator, unrounded availability, non-stacking multi-service cap, rolling 6-month) Tj ET
+BT /F1 8.8 Tf 60.00 718.89 Td (contract-review flag, and idempotent delta credit-note settlement) Tj ET
+BT /F1 8.8 Tf 60.00 707.39 Td (\(AutomatedSlaCreditSettlementService\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 52.00 695.89 Td (* Scenario F \(Separate Sensor/User Metering & Catalog Version Pinning\): Separate unique) Tj ET
+BT /F1 8.8 Tf 60.00 684.39 Td (sensor & user metering unaffected by late asset-user correlation, accepted-order catalog) Tj ET
+BT /F1 8.8 Tf 60.00 672.89 Td (version pinning with missing-version review routing, and commercial surface parity) Tj ET
+BT /F1 8.8 Tf 60.00 661.39 Td (\(MeteringService\).) Tj ET
+0.796 0.835 0.882 RG
+0.60 w 44.00 645.89 m 551.28 645.89 l S
+0.059 0.463 0.431 rg
+BT /F2 11.5 Tf 44.00 627.89 Td (3. Latest Code Completions \(2026-12-31\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 9 Tf 44.00 606.89 Td (Closed the remaining open in-repo code items from docs/g0-gap-remediation-status.md:) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 590.89 Td (1. Per-Tenant PHASE2_WRITE Vault Integration \(shield-core <-> shield-action\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 578.89 Td (* backend/apps/shield-core/src/modules/email-security/email-credential-vault.service.ts:) Tj ET
+BT /F1 8.8 Tf 70.00 567.39 Td (Added revealLatestActive\(tenantId, purpose, provider\) to decrypt the latest active) Tj ET
+BT /F1 8.8 Tf 70.00 555.89 Td (tenant-scoped secret with full AAD and revocation/expiry checks.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 544.39 Td (*) Tj ET
+BT /F1 8.8 Tf 70.00 532.89 Td (backend/apps/shield-core/src/modules/email-security/email-security-internal.controller.ts:) Tj ET
+BT /F1 8.8 Tf 70.00 521.39 Td (Added GET /internal/v1/email/credentials/phase2-write \(guarded by InternalAuthGuard\),) Tj ET
+BT /F1 8.8 Tf 70.00 509.89 Td (returning 400 on invalid input, 404 when no active vault entry exists, and parsed) Tj ET
+BT /F1 8.8 Tf 70.00 498.39 Td (credential JSON \(or { accessToken }\) when present.) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 486.89 Td (* backend/apps/shield-action/src/email-actions/graph-gmail-mutation.client.ts: Updated) Tj ET
+BT /F1 8.8 Tf 70.00 475.39 Td (EnvEmailProviderCredentialResolver to resolve per-tenant PHASE2_WRITE credentials from) Tj ET
+BT /F1 8.8 Tf 70.00 463.89 Td (SHIELD_CORE_INTERNAL_URL using INTERNAL_SERVICE_TOKEN and fail closed on 404 without) Tj ET
+BT /F1 8.8 Tf 70.00 452.39 Td (falling back to global env tokens.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 440.89 Td (2. R4 Dual-Key Multi-Approver Support \(shield-action\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 428.89 Td (* backend/apps/shield-action/src/email-actions/email-action-adapter.service.ts: Added) Tj ET
+BT /F1 8.8 Tf 70.00 417.39 Td (additionalApprovers?: string[] to EmailActionProposalInput, deduplicated distinct) Tj ET
+BT /F1 8.8 Tf 70.00 405.89 Td (approvers, enforced self-approval blocking across all approvers, and passed approverIds) Tj ET
+BT /F1 8.8 Tf 70.00 394.39 Td (and approverCount to ActionAuthorityService and CedarTenantIsolationService.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 382.89 Td (3. WF-01 "Export summary" CTA \(frontend\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 370.89 Td (* frontend/src/app/email/page.tsx: Added an Export summary button in EmailWorkspaceHeader) Tj ET
+BT /F1 8.8 Tf 70.00 359.39 Td (that exports a structured JSON snapshot \(zoikoshield-email-summary-${windowHours}h.json\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 347.89 Td (4. AI Use-Case Registration & Decision Trace \(shield-ai\)) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 335.89 Td (* backend/apps/shield-ai/src/inventory/ai-use-case-registry.service.ts: Registered) Tj ET
+BT /F1 8.8 Tf 70.00 324.39 Td (email-bec-adjudication \(AR-2, IN_REVIEW, humanReviewRequired: true\).) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 312.89 Td (* backend/apps/shield-ai/src/email-adjudication/email-bec-adjudication.service.ts:) Tj ET
+BT /F1 8.8 Tf 70.00 301.39 Td (Recorded cryptographic decision traces \(decisionTraceId\) in AiDecisionLedgerService on) Tj ET
+BT /F1 8.8 Tf 70.00 289.89 Td (evaluateFinding\(\) while keeping NotConfiguredEmailLlmReviewPort fail-closed.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 278.39 Td (5. Tests & Status Docs) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 8.8 Tf 62.00 266.39 Td (* Added) Tj ET
+BT /F1 8.8 Tf 70.00 254.89 Td (backend/apps/shield-core/src/modules/email-security/email-security-internal.controller.spec.ts,) Tj ET
+BT /F1 8.8 Tf 70.00 243.39 Td (updated email-action-adapter.spec.ts, graph-gmail-mutation.client.spec.ts, and) Tj ET
+BT /F1 8.8 Tf 70.00 231.89 Td (email-bec-adjudication.spec.ts, added) Tj ET
+BT /F1 8.8 Tf 70.00 220.39 Td (frontend/src/__tests__/email-wf01-export-summary.spec.tsx, and updated) Tj ET
+BT /F1 8.8 Tf 70.00 208.89 Td (docs/g0-gap-remediation-status.md.) Tj ET
+0.796 0.835 0.882 RG
+0.60 w 44.00 193.39 m 551.28 193.39 l S
+0.059 0.463 0.431 rg
+BT /F2 11.5 Tf 44.00 175.39 Td (4. Verification Summary \(Observed After Final Edit\)) Tj ET
+0.059 0.090 0.165 rg
+44.00 146.89 507.28 17.50 re f
+0.820 0.850 0.900 RG
+44.00 146.89 507.28 17.50 re s
+1.000 1.000 1.000 rg
+BT /F2 7.8 Tf 48.00 154.39 Td (Check) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.8 Tf 168.00 154.39 Td (Command) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.8 Tf 418.00 154.39 Td (Result) Tj ET
+0.973 0.980 0.988 rg
+44.00 118.89 507.28 28.00 re f
+0.820 0.850 0.900 RG
+44.00 118.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 136.89 Td (Full Backend Jest Suite) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 136.89 Td (cd backend; npm test -- --passWithNoTests --silent) Tj ET
+BT /F1 7.8 Tf 168.00 126.39 Td (--forceExit) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 136.89 Td (PASS \(549 / 549 suites, 3,135) Tj ET
+BT /F1 7.8 Tf 418.00 126.39 Td (/ 3,135 tests\)) Tj ET
+0.820 0.850 0.900 RG
+44.00 90.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 108.89 Td (All 7 Backend Apps) Tj ET
+BT /F1 7.8 Tf 48.00 98.39 Td (TypeScript) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 108.89 Td (npx tsc --noEmit -p apps/<app>/tsconfig.app.json) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 108.89 Td (PASS \(0 errors across all 7) Tj ET
+BT /F1 7.8 Tf 418.00 98.39 Td (apps\)) Tj ET
+0.973 0.980 0.988 rg
+44.00 62.89 507.28 28.00 re f
+0.820 0.850 0.900 RG
+44.00 62.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 80.89 Td (Controller Access) Tj ET
+BT /F1 7.8 Tf 48.00 70.39 Td (Contract) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 80.89 Td (cd backend; npm run access:check) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 80.89 Td (PASS) Tj ET
+0.400 0.450 0.520 rg
+BT /F1 8 Tf 44.00 24.00 Td (ZS-COMPLETE-SUMMARY-2026-12-31   |   Page 3 of 4) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 10 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>
+endobj
+12 0 obj
+<< /Length 4475 >>
+stream
+0.059 0.090 0.165 rg
+0.00 813.89 595.28 28.00 re f
+1.000 1.000 1.000 rg
+BT /F2 8 Tf 44.00 823.89 Td (ZOIKOSHIELD PLATFORM  |  COMPLETE ENGINEERING & RECONCILIATION SUMMARY) Tj ET
+0.820 0.850 0.900 RG
+44.00 748.89 507.28 49.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 787.89 Td (Claim Register CI Gate) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 787.89 Td (cd backend; npm run check:claim-register) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 787.89 Td (PASS \(13 claims, 6 published) Tj ET
+BT /F1 7.8 Tf 418.00 777.39 Td (& verified, 3 withdrawn) Tj ET
+BT /F1 7.8 Tf 418.00 766.89 Td (patterns blocked, 0) Tj ET
+BT /F1 7.8 Tf 418.00 756.39 Td (violations\)) Tj ET
+0.973 0.980 0.988 rg
+44.00 720.89 507.28 28.00 re f
+0.820 0.850 0.900 RG
+44.00 720.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 738.89 Td (Public Capability Claims) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 738.89 Td (cd backend; npm run check:capability-claims) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 738.89 Td (PASS \(12 public services) Tj ET
+BT /F1 7.8 Tf 418.00 728.39 Td (compliant\)) Tj ET
+0.820 0.850 0.900 RG
+44.00 692.89 507.28 28.00 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 710.89 Td (Ungrounded Terminology) Tj ET
+BT /F1 7.8 Tf 48.00 700.39 Td (Linter) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 710.89 Td (cd backend; npm run check:ungrounded-terms) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 710.89 Td (PASS \(0 ungrounded terms) Tj ET
+BT /F1 7.8 Tf 418.00 700.39 Td (across 1,997 files\)) Tj ET
+0.973 0.980 0.988 rg
+44.00 675.39 507.28 17.50 re f
+0.820 0.850 0.900 RG
+44.00 675.39 507.28 17.50 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 682.89 Td (Frontend Vitest Suite) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 682.89 Td (cd frontend; npm test) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 682.89 Td (PASS \(exit 0\)) Tj ET
+0.820 0.850 0.900 RG
+44.00 657.89 507.28 17.50 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 665.39 Td (Frontend ESLint) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 665.39 Td (cd frontend; npm run lint) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 665.39 Td (PASS \(0 errors\)) Tj ET
+0.973 0.980 0.988 rg
+44.00 640.39 507.28 17.50 re f
+0.820 0.850 0.900 RG
+44.00 640.39 507.28 17.50 re s
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 48.00 647.89 Td (Frontend Production Build) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 168.00 647.89 Td (cd frontend; npm run build) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 7.8 Tf 418.00 647.89 Td (PASS \(exit 0\)) Tj ET
+0.796 0.835 0.882 RG
+0.60 w 44.00 620.39 m 551.28 620.39 l S
+0.059 0.463 0.431 rg
+BT /F2 11.5 Tf 44.00 602.39 Td (5. Remaining External, Infrastructure & Sign-Off Blockers) Tj ET
+0.118 0.161 0.231 rg
+BT /F1 9 Tf 44.00 581.39 Td (These items live outside in-repo code and remain required before any production sign-off:) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 569.39 Td (1. G1 Multi-Approver Gate \(0 / 8 signed\): Complete all 8 human approvals in) Tj ET
+BT /F1 8.8 Tf 60.00 557.39 Td (docs/g1-gate-signoff-roster.md. Keep ENABLE_LIVE_ACTIONS=false and) Tj ET
+BT /F1 8.8 Tf 60.00 545.39 Td (ENABLE_DEFERRED_SECTOR_PACKS=false until ratified.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 533.39 Td (2. Cloud Infrastructure & KMS/HSM \(E03, E07, E10, E13, E14\): Provision GCP regional cells via) Tj ET
+BT /F1 8.8 Tf 60.00 521.39 Td (OpenTofu, supply real admin CIDRs, provision Cloud HSM/KMS keys and external RFC 3161 witness,) Tj ET
+BT /F1 8.8 Tf 60.00 509.39 Td (and execute isolated-cell DR restore, 15,000 eps load, and live SMTP delivery drills.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 497.39 Td (3. External Marketing Site & Directories \(W01-W06, W13\): Remediate external zoikoshield.com,) Tj ET
+BT /F1 8.8 Tf 60.00 485.39 Td (zoikotech.com, status.zolko.com, and third-party directory listings.) Tj ET
+0.118 0.161 0.231 rg
+BT /F2 8.8 Tf 50.00 473.39 Td (4. Stakeholder Confirmations \(docs/reconciliation/STAKEHOLDER_REQUESTS.md\): Legal entity name) Tj ET
+BT /F1 8.8 Tf 60.00 461.39 Td (\(W06\), final DPA subprocessor list \(W05\), SOC 2 / ISO / pen-test originals \(W03\), security) Tj ET
+BT /F1 8.8 Tf 60.00 449.39 Td (mailbox & PGP key \(W09\), /verify-certificate public vs gated policy \(G06-02\), and Finance) Tj ET
+BT /F1 8.8 Tf 60.00 437.39 Td (contract/tax/margin sign-off on Scenarios E & F \(G12-02\).) Tj ET
+0.400 0.450 0.520 rg
+BT /F1 8 Tf 44.00 24.00 Td (ZS-COMPLETE-SUMMARY-2026-12-31   |   Page 4 of 4) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 12 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000135 00000 n 
+0000000205 00000 n 
+0000000280 00000 n 
+0000000348 00000 n 
+0000008390 00000 n 
+0000008542 00000 n 
+0000016146 00000 n 
+0000016298 00000 n 
+0000023996 00000 n 
+0000024150 00000 n 
+0000028678 00000 n 
+trailer
+<< /Size 14 /Root 1 0 R >>
+startxref
+28832
+%%EOF

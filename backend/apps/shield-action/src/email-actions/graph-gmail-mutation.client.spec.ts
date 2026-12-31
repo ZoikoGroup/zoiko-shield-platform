@@ -466,5 +466,52 @@ describe('GraphGmailMutationClient', () => {
         delete process.env.ENABLE_EMAIL_PHASE2_ACTIONS;
       }
     });
+
+    it('resolves per-tenant PHASE2_WRITE credentials from shield-core vault and fails closed on 404', async () => {
+      process.env.SHIELD_CORE_INTERNAL_URL = 'http://shield-core.internal:3001';
+      process.env.INTERNAL_SERVICE_TOKEN = 'svc-secret-1';
+      process.env.MS_GRAPH_WRITE_ACCESS_TOKEN = 'global-env-fallback-should-not-be-used';
+      try {
+        const fetchMock = jest
+          .fn()
+          .mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              accessToken: 'vault-tenant-a-token',
+              quarantineFolderId: 'qf-vault-a',
+            }),
+          })
+          .mockResolvedValueOnce({
+            ok: false,
+            status: 404,
+            json: async () => ({}),
+          });
+
+        const resolver = new EnvEmailProviderCredentialResolver(fetchMock as any);
+        const tenantACred = await resolver.resolve('tenant-a', 'MICROSOFT_365');
+        expect(tenantACred).toEqual({
+          accessToken: 'vault-tenant-a-token',
+          quarantineFolderId: 'qf-vault-a',
+          defaultMailbox: undefined,
+        });
+        expect(fetchMock).toHaveBeenCalledWith(
+          'http://shield-core.internal:3001/internal/v1/email/credentials/phase2-write?tenantId=tenant-a&provider=MICROSOFT_365',
+          expect.objectContaining({
+            method: 'GET',
+            headers: expect.objectContaining({
+              'x-internal-service-token': 'svc-secret-1',
+            }),
+          }),
+        );
+
+        const tenantBCred = await resolver.resolve('tenant-b', 'MICROSOFT_365');
+        expect(tenantBCred).toBeNull();
+      } finally {
+        delete process.env.SHIELD_CORE_INTERNAL_URL;
+        delete process.env.INTERNAL_SERVICE_TOKEN;
+        delete process.env.MS_GRAPH_WRITE_ACCESS_TOKEN;
+      }
+    });
   });
 });

@@ -4,6 +4,8 @@ import {
   NotConfiguredEmailLlmReviewPort,
   type EmailLlmReviewPort,
 } from './email-llm-review.port';
+import { AiDecisionLedgerService } from '../outputs/ai-decision-ledger.service';
+import { AiUseCaseRegistryService } from '../inventory/ai-use-case-registry.service';
 import { createHash } from 'crypto';
 
 export interface EvaluateEmailFindingInput {
@@ -47,6 +49,7 @@ export interface EmailDetectionDecisionResult {
   hallucinatedCitationRejected: boolean;
   recommendedVerdict: 'CONFIRMED' | 'BENIGN' | 'INSUFFICIENT_EVIDENCE';
   toolExecutionAllowed: false;
+  decisionTraceId?: string;
 }
 
 const PROMPT_INJECTION_PATTERNS = [
@@ -72,6 +75,10 @@ export class EmailBecAdjudicationService {
     @Optional()
     @Inject(EMAIL_LLM_REVIEW_PORT)
     llmReview?: EmailLlmReviewPort,
+    @Optional()
+    private readonly decisionLedger?: AiDecisionLedgerService,
+    @Optional()
+    private readonly useCaseRegistry?: AiUseCaseRegistryService,
   ) {
     this.llmReview = llmReview ?? new NotConfiguredEmailLlmReviewPort();
   }
@@ -228,7 +235,7 @@ export class EmailBecAdjudicationService {
       ? 0.25
       : Math.min(0.96, 0.45 + totalStrongFacts * 0.14);
 
-    return {
+    const result: EmailDetectionDecisionResult = {
       detectorTier,
       detectorVersion: 'email-bec-ato-v1.0',
       modelVersion: detectorTier === 'GUARDED_LLM' ? llmModelVersion : null,
@@ -251,6 +258,43 @@ export class EmailBecAdjudicationService {
           : 'INSUFFICIENT_EVIDENCE',
       toolExecutionAllowed: false,
     };
+
+    if (this.decisionLedger) {
+      const useCase = this.useCaseRegistry?.getUseCase('email-bec-adjudication');
+      const record = this.decisionLedger.createDecisionRecord({
+        tenantId: input.tenantId,
+        actorId: 'shield-ai:email-bec-adjudication',
+        useCaseId: useCase?.key ?? 'email-bec-adjudication',
+        policyVersions: [result.detectorVersion],
+        promptProfile: { id: 'email-bec-adjudication', version: 1 },
+        contextPayload: JSON.stringify({
+          findingId: input.findingId,
+          threatClass: input.threatClass,
+          provider: input.provider,
+          allowedSourceRefs: input.allowedSourceRefs,
+        }),
+        outputContent: JSON.stringify({
+          detectorTier: result.detectorTier,
+          recommendedVerdict: result.recommendedVerdict,
+          abstained: result.abstained,
+          citationRefs: result.citationRefs,
+        }),
+        sources: result.citationRefs.map((ref) => ({
+          id: ref,
+          version: 1,
+          span: ref,
+        })),
+        modelRoute: result.modelVersion ?? 'deterministic-fallback',
+        validation: {
+          schema: 'pass',
+          grounding: result.hallucinatedCitationRejected ? 'fail' : 'pass',
+          citations: result.hallucinatedCitationRejected ? 'fail' : 'pass',
+        },
+      });
+      result.decisionTraceId = record.requestId;
+    }
+
+    return result;
   }
 
   computeNativeBaselineComparison(
