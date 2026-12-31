@@ -58,7 +58,7 @@ describe('ZoikoShield Interactive Workflows Experience Suite', () => {
       // Verify commercial offer matrix items exist
       expect(screen.getByText(/SUPER-ADMIN OPERATIONS CENTER/i)).toBeDefined();
       expect(screen.getByText(/Multi-Tenant Administration & Platform Controls/i)).toBeDefined();
-      expect(screen.getAllByText(/Managed Defense/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Detection & Threat Triage/i).length).toBeGreaterThan(0);
     });
   });
 });

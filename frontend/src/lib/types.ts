@@ -901,7 +901,8 @@ export interface PlanTierAllocations {
   includedTelemetryGbPerDay: number | null;
   // Null until ADR-07 approves contractual SLAs.
   incidentResponseSlaHours: number | null;
-  retentionDays: number;
+  /** null: no published figure; retention follows the agreed schedule. */
+  retentionDays: number | null;
   includedRetainerHoursPerYear: number;
 }
 

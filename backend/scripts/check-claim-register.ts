@@ -175,6 +175,8 @@ function main() {
     const filesToScan = [
       ...collectSourceFiles(path.resolve(repoRoot, 'frontend/src/app')),
       ...collectSourceFiles(path.resolve(repoRoot, 'frontend/src/components')),
+      // Fallback catalogue and demo data rendered when the backend is unreachable.
+      ...collectSourceFiles(path.resolve(repoRoot, 'frontend/src/lib')),
       ...collectSourceFiles(path.resolve(repoRoot, 'backend/apps/shield-core/src')),
       ...collectSourceFiles(path.resolve(repoRoot, 'backend/apps/shield-ai/src')),
     ];

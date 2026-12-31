@@ -33,8 +33,8 @@ import {
 const ALL_COMMERCIAL_OFFERS: Array<{ key: CommercialOfferType; name: string; description: string; badgeVariant: "active" | "anchored" | "ai" | "critical" | "high" }> = [
   {
     key: "MANAGED_DEFENSE",
-    name: "Managed Defense",
-    description: "24x7 SOC threat triage, automated SOAR playbooks, and EDR containment.",
+    name: "Detection & Threat Triage",
+    description: "Threat triage, automated SOAR playbooks, and EDR containment.",
     badgeVariant: "active",
   },
   {
