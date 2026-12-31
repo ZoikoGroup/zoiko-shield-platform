@@ -2267,7 +2267,7 @@ export function CustomerDashboardView() {
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {[
-                  "Managed Detection",
+                  "Detection & Threat Triage",
                   "Continuous Assurance",
                   "Exposure Management",
                   "Cryptographic Evidence",

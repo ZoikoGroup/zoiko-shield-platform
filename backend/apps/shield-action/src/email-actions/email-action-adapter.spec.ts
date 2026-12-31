@@ -111,6 +111,19 @@ describe('EmailActionAdapterService (T18, T26, T27, T28, E13)', () => {
     ).rejects.toThrow(/dual-key approval/);
   });
 
+  it('R4 succeeds when two distinct approvers are provided', async () => {
+    const res = await service.execute(
+      baseInput({
+        riskClass: 'R4',
+        approvedBy: 'lead-1',
+        additionalApprovers: ['director-1'],
+        actorRoles: ['SECURITY_DIRECTOR'],
+      }),
+    );
+    expect(res.status).toBe('VERIFIED');
+    expect(port.mutate).toHaveBeenCalledTimes(1);
+  });
+
   it('is blocked by an active freeze', async () => {
     freezeResult = { frozen: true, reason: 'TENANT freeze active: incident' };
     await expect(service.execute(baseInput())).rejects.toThrow(/ACTION_FROZEN/);

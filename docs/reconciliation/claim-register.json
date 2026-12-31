@@ -269,6 +269,38 @@
       "expires_at": "2026-12-29",
       "publication_state": "withdrawn",
       "rollback_target": "docs/reconciliation/CLAIMS_CHANGELOG.md#W11"
+    },
+    {
+      "claim_id": "CLM-014",
+      "w_ref": "ADDENDUM01-SEC01/02",
+      "exact_copy": "Withdrawn unapproved 7-year retention and managed defense / 24/7 MDR service claims (no published numeric retention term or managed security operations commitment without an approved offer, region and effective date)",
+      "approved_surface": "Withdrawn across all frontend and backend surfaces; use \"Detection & Threat Triage\" (SVC-05) and \"Retention depends on the selected service, data category and agreed schedule.\"",
+      "forbidden_patterns": [
+        "7-Year Retention",
+        "7-Year Regulatory Evidence Preservation",
+        "7 years (Immutable",
+        "Operationally-Proven 24/7/365 Continuous MDR",
+        "continuous MDR with 15-minute containment",
+        "Foundational MDR",
+        "Shield Advanced MDR",
+        "Managed Threat Detection & Rapid Response (MDR)",
+        "active Managed Defense subscription",
+        "Autonomous Managed Defense",
+        "24/7 continuous managed defense",
+        "Target &gt; 99.5% 24x7 MDR"
+      ],
+      "entity": "PENDING_LEGAL_CONFIRMATION",
+      "region": "GLOBAL",
+      "product_release_scope": "WITHDRAWN",
+      "evidence_id": "NONE",
+      "evidence_hash": "NONE",
+      "metric_definition": null,
+      "owner": "Legal",
+      "independent_reviewer": "Compliance",
+      "effective_date": "2026-12-30",
+      "expires_at": "2026-12-30",
+      "publication_state": "withdrawn",
+      "rollback_target": "docs/reconciliation/CLAIMS_CHANGELOG.md#W11"
     }
   ]
 }

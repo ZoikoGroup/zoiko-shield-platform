@@ -749,7 +749,7 @@ tags:
       },
       payload: {
         summary:
-          "Shield Professional ($4,000/mo) includes 1,000 assets, 100 GB/day telemetry, AI Copilot, attack graphs, and 1-hour response SLA. Shield Advanced ($8,000/mo) expands to 5,000 assets, 500 GB/day, Rule SVC-01 certified 24/7/365 continuous MDR with 15-minute containment SLAs, and continuous security validation.",
+          "Shield Professional ($4,000/mo) includes 1,000 assets, 100 GB/day telemetry, AI Copilot, attack graphs, and 1-hour response SLA. Shield Advanced ($8,000/mo) expands to 5,000 assets, 500 GB/day, detection & threat triage with containment SLAs set by the approved Order Form, and continuous security validation.",
         artifactTitle: "plan_tier_operational_comparison.json",
         artifactType: "COMMERCIAL_SPEC_MATRIX",
         testBaseline: "Audited against Price Book ADR-06 & Contractual SLAs ADR-07",
@@ -769,10 +769,10 @@ tags:
       "monthly_fee": "$8,000",
       "protected_assets_limit": 5000,
       "daily_ingestion_gb": 500,
-      "response_sla": "15 minutes (Rule SVC-01 24/7/365)",
+      "response_sla": "Per approved Order Form (ADR-07)",
       "dual_approver_quorum": true,
       "ai_copilot_decision_envelopes": true,
-      "merkle_evidence_retention": "7 years (Immutable Post-Quantum)"
+      "merkle_evidence_retention": "Per agreed retention schedule"
     }
   }
 }`,

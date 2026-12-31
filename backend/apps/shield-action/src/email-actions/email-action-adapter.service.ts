@@ -61,6 +61,8 @@ export interface EmailActionProposalInput extends EmailActionGovernanceContext {
   riskClass: string;
   initiatedBy: string;
   approvedBy?: string | null;
+  /** Additional distinct approver IDs (required for R4 dual-key approval). */
+  additionalApprovers?: string[];
   approvalExpiresAt?: string | null;
   hasDedicatedWriteCredential?: boolean;
   /** When true, runs provider mutation client in non-mutating dry-run mode. */
@@ -488,12 +490,19 @@ export class EmailActionAdapterService {
       );
     }
 
-    if (!input.approvedBy) {
+    const distinctApprovers = Array.from(
+      new Set(
+        [input.approvedBy, ...(input.additionalApprovers ?? [])]
+          .map((id) => (typeof id === 'string' ? id.trim() : ''))
+          .filter(Boolean),
+      ),
+    );
+    if (distinctApprovers.length === 0) {
       throw new ForbiddenException(
         'DUAL_CUSTODY_APPROVAL_REQUIRED: An independent approver must authorize before execution',
       );
     }
-    if (input.approvedBy === input.initiatedBy) {
+    if (distinctApprovers.includes(input.initiatedBy)) {
       throw new ForbiddenException(
         'DUAL_CUSTODY_SELF_APPROVAL_BLOCKED: Initiator cannot approve own high-risk action (T26)',
       );
@@ -513,7 +522,7 @@ export class EmailActionAdapterService {
     this.authority.assertAuthority({
       authorityLevel: level,
       proposalStatus: 'APPROVED',
-      approverIds: [input.approvedBy],
+      approverIds: distinctApprovers,
       actionType: input.requestedAction,
       isSimulation: false,
     });
@@ -537,10 +546,10 @@ export class EmailActionAdapterService {
       authorityLevel: level,
       isSimulation: false,
       isCompensation: false,
-      approvalRef: input.approvedBy,
+      approvalRef: distinctApprovers.join(','),
       isApprovalStale: false,
       hasDedicatedWriteCredential: input.hasDedicatedWriteCredential,
-      approverCount: 1,
+      approverCount: distinctApprovers.length,
       governance: input,
     });
 
@@ -569,7 +578,7 @@ export class EmailActionAdapterService {
         actionType: input.requestedAction,
         targetRef,
         authorityLevel: level,
-        approvalRef: input.approvedBy,
+        approvalRef: distinctApprovers.join(','),
         policyVersion: cedarAuthorization.policyBundleVersion,
         executionMode: input.dryRun ? 'SIMULATION' : 'LIVE',
       });

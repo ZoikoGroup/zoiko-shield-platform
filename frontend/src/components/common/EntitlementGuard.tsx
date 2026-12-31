@@ -25,8 +25,8 @@ interface EntitlementGuardProps {
 
 const OFFER_LABELS: Record<CommercialOffer, { name: string; description: string; badgeVariant: "active" | "anchored" | "ai" | "critical" | "high" }> = {
   MANAGED_DEFENSE: {
-    name: "Managed Defense",
-    description: "24x7 SOC threat triage, SOAR response playbooks, and EDR containment require an active Managed Defense subscription.",
+    name: "Detection & Threat Triage",
+    description: "Threat triage, SOAR response playbooks, and EDR containment require an active Detection & Threat Triage entitlement.",
     badgeVariant: "active",
   },
   CONTINUOUS_ASSURANCE: {

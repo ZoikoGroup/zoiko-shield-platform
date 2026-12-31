@@ -3102,7 +3102,7 @@ export class ZoikoShieldApiClient {
       () => [
         {
           serviceId: "managed-detection-response",
-          serviceName: "Managed Threat Detection & Rapid Response (MDR)",
+          serviceName: "Detection & Threat Triage",
           category: "OPERATIONS",
           publicOutcomeDescription:
             "Continuous telemetry correlation, incident triaging, and human-approved autonomous containment with custom SLAs defined per customer order form.",
@@ -3278,7 +3278,7 @@ export class ZoikoShieldApiClient {
       () => [
         {
           domainId: "threat-operations",
-          domainName: "Threat Operations & MDR",
+          domainName: "Threat Operations",
           description: "Core detection, telemetry normalization, alert triaging, and SOAR action orchestration.",
           totalCapabilities: 4,
           coreCount: 4,
@@ -3290,7 +3290,7 @@ export class ZoikoShieldApiClient {
               id: "TELEMETRY_INGESTION",
               name: "OCSF v1.1.0 High-Throughput Normalization",
               domain: "Threat Operations",
-              customerService: "Managed Threat Detection & Rapid Response (MDR)",
+              customerService: "Detection & Threat Triage",
               status: "CORE",
               substantiatingSatellites: ["shield-ingest"],
               governanceRationale: "Fully operational across P0 Certified connectors.",
@@ -3299,7 +3299,7 @@ export class ZoikoShieldApiClient {
               id: "ALERT_TRIAGE",
               name: "Deterministic Event-Correlated Alert Triaging",
               domain: "Threat Operations",
-              customerService: "Managed Threat Detection & Rapid Response (MDR)",
+              customerService: "Detection & Threat Triage",
               status: "CORE",
               substantiatingSatellites: ["shield-core"],
               governanceRationale: "Core rule evaluation with 0 false-negative SLA on critical MITRE techniques.",
@@ -3400,7 +3400,7 @@ export class ZoikoShieldApiClient {
         {
           key: "SHIELD_ESSENTIAL",
           displayName: "Shield Essential",
-          tagline: "Foundational MDR & Post-Quantum Compliance",
+          tagline: "Foundational Detection & Post-Quantum Compliance",
           description: "For growing organizations requiring continuous threat detection, compliance automation, and post-quantum proof ledger.",
           pricing: {
             monthlyUsd: null,
@@ -3475,8 +3475,8 @@ export class ZoikoShieldApiClient {
         {
           key: "SHIELD_ADVANCED",
           displayName: "Shield Advanced",
-          tagline: "Full-Spectrum Defense, Continuous Validation & 24/7 MDR",
-          description: "For highly regulated institutions requiring continuous 24/7 SOC operations, defensive posture verification, and rapid containment.",
+          tagline: "Full-Spectrum Detection & Continuous Validation",
+          description: "For highly regulated institutions requiring continuous detection & threat triage, defensive posture verification, and governed containment.",
           pricing: {
             monthlyUsd: null,
             annualBilledMonthlyUsd: null,
@@ -3501,8 +3501,8 @@ export class ZoikoShieldApiClient {
           ],
           highlightedFeatures: [
             "5,000 Protected Assets & 500 GB/day Telemetry",
-            "Operationally-Proven 24/7/365 Continuous MDR",
-            "15-Minute Critical Incident Containment SLA",
+            "Detection & Threat Triage (scope per approved Order Form)",
+            "Containment SLAs per approved Order Form",
             "Continuous Security Validation & Testing",
             "50 Included Incident Response Retainer Hours/yr",
             "2-Year Merkle-Anchored Evidence Retention",
@@ -3529,7 +3529,7 @@ export class ZoikoShieldApiClient {
             maxProtectedAssets: null,
             includedTelemetryGbPerDay: null,
             incidentResponseSlaHours: null,
-            retentionDays: 2555,
+            retentionDays: null,
             includedRetainerHoursPerYear: 100,
           },
           includedOffers: [
@@ -3549,7 +3549,7 @@ export class ZoikoShieldApiClient {
             "Bring-Your-Own-KMS (BYOK) Hardware Key Control",
             "Custom Statutory Assurance Packs & Bespoke SLAs",
             "100+ Included Retainer Hours with Tier-3 Forensics",
-            "7-Year Regulatory Evidence Preservation",
+            "Evidence Retention per Agreed Schedule",
           ],
           governanceFeatures: [
             "Custom Cross-Tenant JIT Elevation Policies",
@@ -3591,12 +3591,12 @@ export class ZoikoShieldApiClient {
           rationale.push("Enterprise-scale telemetry volume or sovereign isolation requires bespoke Enterprise plan.");
         } else if (req.requiresContinuous24x7Mdr || req.requiresContinuousMdr || req.protectedAssetCount > 1000 || req.estimatedDailyGb > 100) {
           recommendedKey = "SHIELD_ADVANCED";
-          rationale.push("Continuous MDR operations and high asset scale requires Shield Advanced with order-form governed containment SLAs.");
+          rationale.push("Continuous detection coverage and high asset scale fit Shield Advanced; any operations scope and containment SLA are set by the approved Order Form.");
         } else if (req.protectedAssetCount > 250 || req.estimatedDailyGb > 25) {
           recommendedKey = "SHIELD_PROFESSIONAL";
           rationale.push("Asset count and telemetry exceed Essential baseline. Shield Professional provides attack graphs and AI copilot.");
         } else {
-          rationale.push("Scale fits baseline Shield Essential tier perfectly with foundational MDR and ML-DSA-65 ledger.");
+          rationale.push("Scale fits baseline Shield Essential tier with foundational detection & threat triage and ML-DSA-65 ledger.");
         }
 
         const allTiers: any = [
@@ -3619,14 +3619,14 @@ export class ZoikoShieldApiClient {
             displayName: "Shield Advanced",
             pricing: { monthlyUsd: null, annualBilledMonthlyUsd: null, isContractOnly: true, currency: "USD" },
             allocations: { maxProtectedAssets: 5000, includedTelemetryGbPerDay: 500, incidentResponseSlaHours: null, retentionDays: 730, includedRetainerHoursPerYear: 50 },
-            highlightedFeatures: ["5,000 Assets", "Managed Defense", "Defensive Control Validation", "Governed Containment"],
+            highlightedFeatures: ["5,000 Assets", "Detection & Threat Triage", "Defensive Control Validation", "Governed Containment"],
           },
           {
             key: "SHIELD_ENTERPRISE",
             displayName: "Shield Enterprise",
             pricing: { monthlyUsd: null, annualBilledMonthlyUsd: null, isContractOnly: true, currency: "USD" },
-            allocations: { maxProtectedAssets: null, includedTelemetryGbPerDay: null, incidentResponseSlaHours: null, retentionDays: 2555, includedRetainerHoursPerYear: 100 },
-            highlightedFeatures: ["Dedicated Regional Cell", "BYOK Control", "Custom SLAs", "7-Year Retention"],
+            allocations: { maxProtectedAssets: null, includedTelemetryGbPerDay: null, incidentResponseSlaHours: null, retentionDays: null, includedRetainerHoursPerYear: 100 },
+            highlightedFeatures: ["Dedicated Regional Cell", "BYOK Control", "Custom SLAs", "Agreed Retention Schedule"],
           },
         ];
 
@@ -4814,7 +4814,7 @@ export class ZoikoShieldApiClient {
           'shield-action': {
             serviceId: 'shield-action',
             serviceName: 'shield-action',
-            displayName: 'SOAR Action Broker & Autonomous Response Engine',
+            displayName: 'SOAR Action Broker & Governed Response',
             description: 'Automated containment, IAM policy detachment, EDR endpoint isolation, and WAF IP blocking.',
             version: '1.0.0',
             state: 'READINESS_CONDITIONAL',

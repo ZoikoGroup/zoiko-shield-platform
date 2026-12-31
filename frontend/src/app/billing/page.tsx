@@ -162,7 +162,7 @@ export default function BillingPage() {
             <div className="text-xl font-extrabold text-white">Enterprise Sovereign Shield</div>
             <div className="flex flex-wrap gap-1.5 mt-2.5">
               <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950/70 border border-emerald-500/40 text-emerald-300">
-                Managed Detection
+                Detection &amp; Threat Triage
               </span>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-sky-950/70 border border-sky-500/40 text-sky-300">
                 Continuous Assurance

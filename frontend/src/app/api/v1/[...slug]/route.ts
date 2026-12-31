@@ -3992,16 +3992,16 @@ async function buildOfflineResponse(
       rationale.push("Enterprise-scale telemetry volume or sovereign isolation requires bespoke Enterprise plan.");
     } else if (body.requiresContinuous24x7Mdr || assets > 1000 || gb > 100) {
       planKey = "SHIELD_ADVANCED";
-      planName = "Shield Advanced MDR";
+      planName = "Shield Advanced";
       price = "$48,000 / year";
-      rationale.push("Continuous MDR operations and high asset scale requires Shield Advanced with order-form governed containment SLAs.");
+      rationale.push("Continuous detection coverage and high asset scale fit Shield Advanced; any operations scope and containment SLA are set by the approved Order Form.");
     } else if (assets > 250 || gb > 25) {
       planKey = "SHIELD_PROFESSIONAL";
       planName = "Shield Professional";
       price = "$24,000 / year";
       rationale.push("Asset count and telemetry exceed Essential baseline. Shield Professional provides attack graphs and AI copilot.");
     } else {
-      rationale.push("Scale fits baseline Shield Essential tier perfectly with foundational MDR and ML-DSA-65 ledger.");
+      rationale.push("Scale fits baseline Shield Essential tier with foundational detection & threat triage and ML-DSA-65 ledger.");
     }
 
     const tierPayload = {
@@ -4102,12 +4102,12 @@ async function buildOfflineResponse(
       rationale.push("Enterprise-scale telemetry volume or sovereign isolation requires bespoke Enterprise plan.");
     } else if (requires24x7 || assetCount > 1000 || dailyGb > 100) {
       recommendedKey = "SHIELD_ADVANCED";
-      rationale.push("Continuous MDR operations and high asset scale requires Shield Advanced with order-form governed containment SLAs.");
+      rationale.push("Continuous detection coverage and high asset scale fit Shield Advanced; any operations scope and containment SLA are set by the approved Order Form.");
     } else if (assetCount > 250 || dailyGb > 25) {
       recommendedKey = "SHIELD_PROFESSIONAL";
       rationale.push("Asset count and telemetry exceed Essential baseline. Shield Professional provides attack graphs and AI copilot.");
     } else {
-      rationale.push("Scale fits baseline Shield Essential tier perfectly with foundational MDR and ML-DSA-65 ledger.");
+      rationale.push("Scale fits baseline Shield Essential tier with foundational detection & threat triage and ML-DSA-65 ledger.");
     }
 
     return NextResponse.json({
@@ -4125,7 +4125,7 @@ async function buildOfflineResponse(
       {
         key: "SHIELD_ESSENTIAL",
         displayName: "Shield Essential",
-        tagline: "Foundational MDR & Cryptographic Ledger",
+        tagline: "Foundational Detection & Cryptographic Ledger",
         description: "For mid-market organizations requiring automated threat triage, continuous compliance evidence, and tamper-evident audit logs.",
         pricing: { monthlyUsd: null, annualBilledMonthlyUsd: null, isContractOnly: true, currency: "USD" },
         allocations: { maxProtectedAssets: 250, includedTelemetryGbPerDay: 25, incidentResponseSlaHours: null, retentionDays: 90, includedRetainerHoursPerYear: 0 },
@@ -4150,11 +4150,11 @@ async function buildOfflineResponse(
         key: "SHIELD_ADVANCED",
         displayName: "Shield Advanced",
         tagline: "Continuous Validation & Governed SOAR",
-        description: "For regulated institutions requiring 24/7 continuous managed defense, governed containment with automated rollbacks, and purple teaming.",
+        description: "For regulated institutions requiring continuous detection & threat triage, governed containment with automated rollbacks, and purple teaming.",
         pricing: { monthlyUsd: null, annualBilledMonthlyUsd: null, isContractOnly: true, currency: "USD" },
         allocations: { maxProtectedAssets: 5000, includedTelemetryGbPerDay: 500, incidentResponseSlaHours: null, retentionDays: 730, includedRetainerHoursPerYear: 50 },
         includedOffers: ["MANAGED_DEFENSE", "CONTINUOUS_ASSURANCE", "CRYPTO_LEDGER", "EXPOSURE_MANAGEMENT", "AI_SECURITY_COPILOT", "INCIDENT_RETAINER", "CONTINUOUS_SECURITY_VALIDATION"],
-        highlightedFeatures: ["5,000 Protected Assets & 500 GB/day Telemetry", "Operationally-Proven 24/7/365 Continuous MDR", "15-Minute Critical Incident Containment SLA", "Continuous Security Validation & Testing", "50 Included Incident Response Retainer Hours/yr", "2-Year Merkle-Anchored Evidence Retention"],
+        highlightedFeatures: ["5,000 Protected Assets & 500 GB/day Telemetry", "Detection & Threat Triage (scope per approved Order Form)", "Containment SLAs per approved Order Form", "Continuous Security Validation & Testing", "50 Included Incident Response Retainer Hours/yr", "2-Year Merkle-Anchored Evidence Retention"],
         governanceFeatures: ["Rule SVC-01 Verified Operational Readiness", "Signed Simulation Receipts", "Multi-party Quorum Approval for R4 Network Freezes"],
         supportModel: "Dedicated Lead Incident Commander & War Room Bridge",
       },
@@ -4164,9 +4164,9 @@ async function buildOfflineResponse(
         tagline: "Sovereign Cells, Custom SLAs & Bespoke Governance",
         description: "For multinational conglomerates and government entities requiring dedicated cryptographic cells and BYOK key governance.",
         pricing: { monthlyUsd: null, annualBilledMonthlyUsd: null, isContractOnly: true, currency: "USD" },
-        allocations: { maxProtectedAssets: null, includedTelemetryGbPerDay: null, incidentResponseSlaHours: null, retentionDays: 2555, includedRetainerHoursPerYear: 100 },
+        allocations: { maxProtectedAssets: null, includedTelemetryGbPerDay: null, incidentResponseSlaHours: null, retentionDays: null, includedRetainerHoursPerYear: 100 },
         includedOffers: ["MANAGED_DEFENSE", "CONTINUOUS_ASSURANCE", "CRYPTO_LEDGER", "EXPOSURE_MANAGEMENT", "AI_SECURITY_COPILOT", "INCIDENT_RETAINER", "CONTINUOUS_SECURITY_VALIDATION", "SOVEREIGN_CELL", "BYOK_KEY_MANAGEMENT"],
-        highlightedFeatures: ["Unlimited Custom Asset & Telemetry Bands", "Dedicated Single-Tenant Regional Cell", "Bring-Your-Own-KMS (BYOK) Hardware Key Control", "Custom Statutory Assurance Packs & Bespoke SLAs", "100+ Included Retainer Hours with Tier-3 Forensics", "7-Year Regulatory Evidence Preservation"],
+        highlightedFeatures: ["Unlimited Custom Asset & Telemetry Bands", "Dedicated Single-Tenant Regional Cell", "Bring-Your-Own-KMS (BYOK) Hardware Key Control", "Custom Statutory Assurance Packs & Bespoke SLAs", "100+ Included Retainer Hours with Tier-3 Forensics", "Evidence Retention per Agreed Schedule"],
         governanceFeatures: ["Custom Cross-Tenant JIT Elevation Policies", "Bespoke Statutory Compliance Auditing", "Full Source Code & Formal Proof Escrow Options"],
         supportModel: "White-Glove Named Principal Engineer & On-Call Forensic Team",
       },
@@ -4180,8 +4180,8 @@ async function buildOfflineResponse(
       domains: [
         {
           domainId: "managed-defense",
-          domainName: "Autonomous Managed Defense & SOAR",
-          description: "24/7 MDR operations, parameterized detection, and reversible containment.",
+          domainName: "Detection, Triage & Governed SOAR",
+          description: "Parameterized detection, threat triage, and reversible containment.",
           totalCapabilities: 4,
           items: [
             { id: "TIER_A_DETECTION", name: "Tier-A Deterministic Point Detection", status: "CORE", substantiatingSatellites: ["shield-core"] },
