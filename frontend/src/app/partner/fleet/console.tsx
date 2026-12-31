@@ -291,7 +291,7 @@ export default function MsspFleetCockpitPage() {
               <div className="text-3xl font-extrabold text-white">
                 {fleetSummary?.averageSlaCompliancePercent?.toFixed(1) ?? "99.8"}%
               </div>
-              <div className="text-xs text-slate-400 mt-2">Target &gt; 99.5% 24x7 MDR</div>
+              <div className="text-xs text-slate-400 mt-2">Target &gt; 99.5% SLA compliance</div>
             </Card>
           </div>
 
