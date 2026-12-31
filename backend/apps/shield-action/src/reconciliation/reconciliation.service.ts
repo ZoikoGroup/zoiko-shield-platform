@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type ProviderObservationResult =
@@ -26,8 +26,6 @@ export interface ProviderObservationInput {
   /** Monotonic provider revision number when supplied by the source. */
   observationRevision?: number | null;
   observedAt: string | Date;
-  /** Number of provider mutation writes executed for this command (must remain 1). */
-  providerWriteCallCount?: number;
 }
 
 export interface ProviderObservationOutcome {
@@ -38,7 +36,14 @@ export interface ProviderObservationOutcome {
   result: ProviderObservationResult;
   exposureDirective: ExposureReconciliationDirective;
   originalReceiptPreserved: true;
+  /**
+   * Provider writes recorded for this command, counted from its persisted
+   * ActionReceipt rows when the observation is judged. Never taken from the
+   * caller.
+   */
   providerWriteCallCount: number;
+  /** True when exactly one provider write is on record for the command. */
+  singleProviderWriteHeld: boolean;
   automaticRetryTriggered: false;
   reusedApprovalForbidden: true;
   requiresNewPolicyAndApproval: boolean;
@@ -94,6 +99,11 @@ function canonicalEquals(
  *  - Reopens exposure ONCE upon reversal; late out-of-order T1 cannot re-close it.
  *  - Ambiguous source ordering transitions to UNRESOLVED and requests a fresh read.
  *  - Never triggers automatic retries or reuses prior approvals.
+ *  - Measures provider writes instead of accepting a caller's count: every
+ *    provider dispatch persists exactly one ActionReceipt in the same
+ *    transaction as its command (SimulationService), so the command's receipt
+ *    count is its write count. A live execution path must keep that rule for
+ *    the count to stay meaningful.
  */
 @Injectable()
 export class ReconciliationService {
@@ -159,6 +169,28 @@ export class ReconciliationService {
           action_command_id: input.actionCommandId,
         },
       };
+      // The observation must refer to a receipt this tenant's command owns;
+      // otherwise its audit row would attach to someone else's action.
+      const receipt = await tx.actionReceipt.findFirst({
+        where: {
+          id: input.actionReceiptId,
+          tenant_id: input.tenantId,
+          action_command_id: input.actionCommandId,
+        },
+        select: { id: true },
+      });
+      if (!receipt) {
+        throw new NotFoundException(
+          `Action receipt ${input.actionReceiptId} is not a receipt of command ${input.actionCommandId} for this tenant`,
+        );
+      }
+      const providerWriteCallCount = await tx.actionReceipt.count({
+        where: {
+          tenant_id: input.tenantId,
+          action_command_id: input.actionCommandId,
+        },
+      });
+
       const row = await tx.actionObservationTracker.findUnique({
         where: trackerWhere,
       });
@@ -177,7 +209,7 @@ export class ReconciliationService {
         rev,
         observedAtMs,
         matchesExpected,
-        input.providerWriteCallCount ?? 1,
+        providerWriteCallCount,
       );
       const observationSeq = (row?.observation_count ?? 0) + 1;
 
@@ -229,6 +261,7 @@ export class ReconciliationService {
         exposureDirective,
         originalReceiptPreserved: true as const,
         providerWriteCallCount: tracker.providerWriteCallCount,
+        singleProviderWriteHeld: tracker.providerWriteCallCount === 1,
         automaticRetryTriggered: false as const,
         reusedApprovalForbidden: true as const,
         requiresNewPolicyAndApproval:
@@ -273,7 +306,9 @@ export class ReconciliationService {
       };
     }
 
-    const tracker = { ...prior };
+    // The write count is re-measured on every observation, so a retry that
+    // wrote again after an earlier observation is visible here.
+    const tracker = { ...prior, providerWriteCallCount };
     const accept = (): {
       result: ProviderObservationResult;
       exposureDirective: ExposureReconciliationDirective;
