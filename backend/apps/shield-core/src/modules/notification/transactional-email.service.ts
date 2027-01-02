@@ -456,6 +456,49 @@ export class TransactionalEmailService {
           textBody: `Incident update for ${vars.incidentTitle}: Status is ${vars.incidentStatus || 'CONTAINED'}.`,
         };
 
+      case 'ZS-EML-ORG-002': {
+        const escapeHtml = (value: unknown) =>
+          String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        const orgName =
+          vars.organization_name ||
+          vars.organizationName ||
+          vars.tenantName ||
+          'ZoikoShield';
+        const roleLabel =
+          vars.invited_role_label || vars.roleName || 'Workspace Member';
+        const inviteUrl = String(vars.invitation_url || vars.actionUrl || '');
+        const expiresAt =
+          vars.invitation_expires_at_local || vars.token_expires_at_local || '';
+        const inviter = vars.inviter_display_name || 'Your Tenant Administrator';
+        const safeOrg = escapeHtml(orgName);
+        const safeRole = escapeHtml(roleLabel);
+        const safeInviter = escapeHtml(inviter);
+        const safeExpires = escapeHtml(expiresAt);
+        const safeUrl =
+          /^https?:\/\//i.test(inviteUrl) ? escapeHtml(inviteUrl) : '';
+        return {
+          subject: `You have been invited to join ${orgName} on ZoikoShield (${roleLabel})`,
+          htmlBody: `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #0f172a; line-height: 1.5;"><h2 style="margin: 0 0 12px;">You&apos;re invited to ${safeOrg}</h2><p>${safeInviter} has invited you to join <strong>${safeOrg}</strong> on ZoikoShield with the role <strong>${safeRole}</strong>.</p>${
+            safeUrl
+              ? `<p style="margin: 20px 0;"><a href="${safeUrl}" style="display: inline-block; background: #dc2626; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-weight: 600;">Accept Invitation</a></p><p style="font-size: 12px; color: #475569;">If the button does not work, copy and paste this link:<br/><span>${safeUrl}</span></p>`
+              : ''
+          }${safeExpires ? `<p style="font-size: 12px; color: #475569;">This single-use invitation expires at <strong>${safeExpires}</strong>.</p>` : ''}<p style="font-size: 12px; color: #64748b;">If you were not expecting this invitation, you can safely ignore this email.</p></div>`,
+          textBody: [
+            `You have been invited by ${inviter} to join ${orgName} on ZoikoShield as ${roleLabel}.`,
+            inviteUrl ? `Accept your single-use invitation: ${inviteUrl}` : '',
+            expiresAt ? `This invitation expires at ${expiresAt}.` : '',
+            'If you were not expecting this invitation, you can safely ignore this email.',
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+        };
+      }
+
       default:
         return {
           subject: `ZoikoShield Notification for Tenant ${vars.tenantId || vars.tenantName || 'Enterprise'}`,

@@ -32,21 +32,21 @@ import {
  * ========================================================================== */
 
 const PAGE =
-  "w-full min-h-full bg-gradient-to-b from-[#071120] via-[#060f1d] to-[#050c18] text-slate-100 px-6 py-5 space-y-5";
+  "w-full min-h-full bg-gradient-to-b from-canvas via-canvas to-canvas text-slate-100 px-6 py-5 space-y-5";
 const BAR =
-  "rounded-2xl bg-[#0a1526]/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3";
-const KPI = "rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 space-y-1.5 shadow-xl";
-const CARD = "rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl";
-const INNER = "p-3.5 rounded-xl bg-[#0d1c33]/90 border border-slate-800";
+  "rounded-2xl bg-raised/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3";
+const KPI = "rounded-2xl bg-raised/95 border border-slate-800/90 p-4 space-y-1.5 shadow-xl";
+const CARD = "rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl";
+const INNER = "p-3.5 rounded-xl bg-overlay/90 border border-slate-800";
 const PILL = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold";
 const BTN_SECONDARY =
-  "px-3.5 py-1.5 rounded-xl bg-[#0c1829] hover:bg-[#12243d] border border-slate-700/80 text-xs font-semibold text-slate-100 transition-colors disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-raised hover:bg-overlay border border-slate-700/80 text-xs font-semibold text-slate-100 transition-colors disabled:opacity-50";
 const BTN_PRIMARY =
-  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] hover:from-[#ef4444] hover:to-[#dc2626] text-xs font-semibold text-white shadow-[0_0_15px_rgba(220,38,38,0.35)] disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] hover:from-[#ef4444] hover:to-[#dc2626] text-xs font-semibold text-[#ffffff] shadow-[0_0_15px_rgba(220,38,38,0.35)] disabled:opacity-50";
 const INPUT =
-  "px-3 py-1.5 rounded-xl bg-[#07101e] border border-slate-700 text-xs text-white placeholder:text-slate-500";
+  "px-3 py-1.5 rounded-xl bg-surface border border-slate-700 text-xs text-white placeholder:text-slate-500";
 const SELECT =
-  "appearance-none bg-[#0c1829] border border-slate-700/80 rounded-xl pl-3.5 pr-8 py-1.5 text-xs text-slate-200 focus:outline-none cursor-pointer";
+  "appearance-none bg-raised border border-slate-700/80 rounded-xl pl-3.5 pr-8 py-1.5 text-xs text-slate-200 focus:outline-none cursor-pointer";
 const TH = "py-2 px-3 font-medium";
 const TD = "py-3 px-3";
 const LINK = "text-xs font-semibold text-sky-400 hover:text-sky-300 inline-flex items-center gap-1";
@@ -240,7 +240,7 @@ function Tabs<T extends string>({
   onChange: (tab: T) => void;
 }) {
   return (
-    <div role="tablist" className="inline-flex items-center gap-1 bg-[#07101e] p-1 rounded-xl border border-slate-800/80">
+    <div role="tablist" className="inline-flex items-center gap-1 bg-surface p-1 rounded-xl border border-slate-800/80">
       {tabs.map((tab) => (
         <button
           key={tab}
@@ -250,7 +250,7 @@ function Tabs<T extends string>({
           onClick={() => onChange(tab)}
           className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
             active === tab
-              ? "bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-white shadow-[0_0_15px_rgba(220,38,38,0.35)]"
+              ? "bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-[#ffffff] shadow-[0_0_15px_rgba(220,38,38,0.35)]"
               : "text-slate-300 hover:text-white"
           }`}
         >
@@ -919,7 +919,7 @@ function AlertStatusControl({ alert, onChanged }: { alert: Alert; onChanged: (me
             setBusy(false);
           }
         }}
-        className="px-2 py-1 rounded-lg bg-[#0c1829] border border-slate-700/80 text-[11px] text-slate-200"
+        className="px-2 py-1 rounded-lg bg-raised border border-slate-700/80 text-[11px] text-slate-200"
       >
         <option value="">{busy ? "Updating…" : "Move to…"}</option>
         {next.map((s) => (
@@ -1073,7 +1073,7 @@ export function CustomerThreatsIncidentsSection() {
         <form
           onSubmit={handleCreate}
           aria-label="Create incident"
-          className="rounded-2xl bg-[#0b1629] border border-red-500/40 p-4 space-y-3"
+          className="rounded-2xl bg-raised border border-red-500/40 p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -1096,7 +1096,7 @@ export function CustomerThreatsIncidentsSection() {
                 </option>
               ))}
             </select>
-            <button type="submit" disabled={creating} className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white disabled:opacity-50">
+            <button type="submit" disabled={creating} className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-[#ffffff] disabled:opacity-50">
               {creating ? "Creating…" : "Create"}
             </button>
           </div>
@@ -1150,14 +1150,14 @@ export function CustomerThreatsIncidentsSection() {
         <div className={`${CARD} space-y-3`}>
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-white">Alerts</h2>
-            <div className="inline-flex rounded-xl bg-[#07101e] p-0.5 border border-slate-800">
+            <div className="inline-flex rounded-xl bg-surface p-0.5 border border-slate-800">
               {(["Open", "All"] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setAlertFilter(f)}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                    alertFilter === f ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
+                    alertFilter === f ? "bg-red-600 text-[#ffffff]" : "text-slate-400 hover:text-white"
                   }`}
                 >
                   {f}
@@ -1227,7 +1227,7 @@ export function CustomerThreatsIncidentsSection() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search incidents"
-                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
                   />
                 </div>
                 <FilterSelect
@@ -1236,14 +1236,14 @@ export function CustomerThreatsIncidentsSection() {
                   onChange={setSeverityFilter}
                   options={SEVERITY_FILTER_OPTIONS}
                 />
-                <div className="inline-flex rounded-xl bg-[#07101e] p-0.5 border border-slate-800">
+                <div className="inline-flex rounded-xl bg-surface p-0.5 border border-slate-800">
                   {(["Active", "Closed"] as const).map((st) => (
                     <button
                       key={st}
                       type="button"
                       onClick={() => setStatusFilter(st)}
                       className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                        statusFilter === st ? "bg-red-600 text-white" : "text-slate-400 hover:text-white"
+                        statusFilter === st ? "bg-red-600 text-[#ffffff]" : "text-slate-400 hover:text-white"
                       }`}
                     >
                       {st}
@@ -1630,7 +1630,7 @@ export function CustomerExposureManagementSection() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search exposures"
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
               />
             </div>
             <FilterSelect
@@ -1902,7 +1902,7 @@ export function CustomerAssetsInventorySection() {
         <form
           onSubmit={handleAdd}
           aria-label="Add asset"
-          className="rounded-2xl bg-[#0b1629] border border-red-500/40 p-4 space-y-2"
+          className="rounded-2xl bg-raised border border-red-500/40 p-4 space-y-2"
         >
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -1940,7 +1940,7 @@ export function CustomerAssetsInventorySection() {
                 </option>
               ))}
             </select>
-            <button type="submit" disabled={saving} className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white disabled:opacity-50">
+            <button type="submit" disabled={saving} className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-[#ffffff] disabled:opacity-50">
               {saving ? "Saving…" : "Save asset"}
             </button>
           </div>
@@ -1999,8 +1999,8 @@ export function CustomerAssetsInventorySection() {
                 onClick={() => setTypeFilter(pill.key)}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition-colors ${
                   typeFilter === pill.key
-                    ? "bg-red-600 text-white"
-                    : "bg-[#0c1829] text-slate-300 border border-slate-800 hover:text-white"
+                    ? "bg-red-600 text-[#ffffff]"
+                    : "bg-raised text-slate-300 border border-slate-800 hover:text-white"
                 }`}
               >
                 {pill.label}
@@ -2017,7 +2017,7 @@ export function CustomerAssetsInventorySection() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by asset name or ID"
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
             />
           </div>
           <FilterSelect
@@ -2541,7 +2541,7 @@ export function CustomerDetectionResponseSection() {
                 const incident = responseHistory.data?.cases.find((c) => c.id === p.case_id);
                 const decisions = p.approvals ?? [];
                 return (
-                  <div key={p.id} className="rounded-xl border border-slate-700/60 bg-[#07101e] p-3 space-y-1 text-xs">
+                  <div key={p.id} className="rounded-xl border border-slate-700/60 bg-surface p-3 space-y-1 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-white">{humanize(p.action_type)}</span>
                       <span className={`${PILL} ${statusClass(p.status)}`}>{humanize(p.status)}</span>

@@ -86,11 +86,11 @@ export function problemWith(
   return null;
 }
 
-const FIELD = "bg-[#0c1829] border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-200 w-full";
+const FIELD = "bg-raised border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-200 w-full";
 const BTN =
-  "px-3 py-1.5 rounded-xl bg-[#0c1829] hover:bg-[#12243d] border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
+  "px-3 py-1.5 rounded-xl bg-raised hover:bg-overlay border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
 const PRIMARY =
-  "px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-white disabled:opacity-50";
+  "px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-[#ffffff] disabled:opacity-50";
 
 export default function ProposeActionForm({
   incident,
@@ -161,7 +161,7 @@ export default function ProposeActionForm({
   }
 
   return (
-    <form onSubmit={submit} aria-label="Propose a response action" className="space-y-2 rounded-xl border border-slate-700/80 bg-[#07101e] p-3 text-xs">
+    <form onSubmit={submit} aria-label="Propose a response action" className="space-y-2 rounded-xl border border-slate-700/80 bg-surface p-3 text-xs">
       <select aria-label="Action" value={actionValue} onChange={(e) => setActionValue(e.target.value)} className={FIELD}>
         <option value="">Choose an action…</option>
         {ACTIONS.map((a) => (

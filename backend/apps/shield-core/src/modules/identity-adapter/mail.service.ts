@@ -310,10 +310,36 @@ export class MailService implements OnModuleInit {
   async sendMemberInvitation(input: {
     email: string;
     tenantId: string;
+    organizationName?: string;
     roleName: string;
     token: string;
     expiresAt: Date;
   }): Promise<string> {
+    const result = await this.sendMemberInvitationWithStatus(input);
+    return result.inviteUrl;
+  }
+
+  /**
+   * R04: Sends a tenant member invitation email and returns a truthful delivery
+   * status so callers never falsely report an email as sent when SMTP is absent
+   * or delivery failed. Never logs the raw invitation token.
+   */
+  async sendMemberInvitationWithStatus(input: {
+    email: string;
+    tenantId: string;
+    organizationName?: string;
+    roleName: string;
+    token: string;
+    expiresAt: Date;
+  }): Promise<{
+    inviteUrl: string;
+    deliveryStatus:
+      | 'PROVIDER_ACCEPTED'
+      | 'DELIVERED'
+      | 'NOT_CONFIGURED'
+      | 'FAILED';
+    deliveryError?: string;
+  }> {
     const appBaseUrl = this.configService
       .get<string>('APP_BASE_URL', 'http://localhost:3000')
       .replace(/\/$/, '');
@@ -328,6 +354,9 @@ export class MailService implements OnModuleInit {
     }
 
     const inviteUrl = `${appBaseUrl}/accept-invite?token=${encodeURIComponent(input.token)}&type=member`;
+    const organizationLabel = input.organizationName?.trim() || input.tenantId;
+    let lastError: string | undefined;
+    let sawNotConfigured = false;
 
     if (this.transactionalEmailService) {
       try {
@@ -337,24 +366,32 @@ export class MailService implements OnModuleInit {
             templateKey: 'ZS-EML-ORG-002',
             recipients: [{ email: input.email, name: input.email.split('@')[0] }],
             variables: {
-              organization_name: input.tenantId,
+              organization_name: organizationLabel,
               inviter_display_name: 'Tenant Administrator',
               invited_role_label: input.roleName,
               referenceId: `inv-${Date.now().toString(36)}`,
               statusLabel: 'INVITATION_SENT',
               invitation_expires_at_local: input.expiresAt.toISOString(),
               invitation_url: inviteUrl,
+              actionUrl: inviteUrl,
             },
           });
         if (
           receipt?.deliveryStatus === 'PROVIDER_ACCEPTED' ||
           receipt?.deliveryStatus === 'DELIVERED'
         ) {
-          return inviteUrl;
+          return { inviteUrl, deliveryStatus: receipt.deliveryStatus };
+        }
+        if (receipt?.deliveryStatus === 'NOT_CONFIGURED') {
+          sawNotConfigured = true;
+        }
+        if (receipt?.deliveryError) {
+          lastError = receipt.deliveryError;
         }
       } catch (err: any) {
-        this.logger.debug(
-          `Transactional member invitation engine fallback: ${err.message}`,
+        lastError = err?.message || 'Transactional email dispatch failed';
+        this.logger.warn(
+          `Transactional member invitation engine fallback: ${lastError}`,
         );
       }
     }
@@ -364,24 +401,39 @@ export class MailService implements OnModuleInit {
         await this.transporter.sendMail({
           from: this.fromAddress,
           to: input.email,
-          subject: `You have been invited to join ZoikoShield (${input.roleName})`,
+          subject: `You have been invited to join ${organizationLabel} on ZoikoShield (${input.roleName})`,
           text: [
-            `You have been invited to join a ZoikoShield tenant as ${input.roleName}.`,
+            `You have been invited to join ${organizationLabel} on ZoikoShield as ${input.roleName}.`,
             `Accept your single-use invitation: ${inviteUrl}`,
             `This link expires at ${input.expiresAt.toISOString()}.`,
           ].join('\n\n'),
         });
-        return inviteUrl;
+        return { inviteUrl, deliveryStatus: 'PROVIDER_ACCEPTED' };
       } catch (transportErr: any) {
+        lastError = transportErr?.message || 'SMTP transport sendMail failed';
         this.logger.warn(
-          `Failed to deliver member invitation via SMTP: ${transportErr.message}`,
+          `Failed to deliver member invitation via SMTP: ${lastError}`,
         );
+        return {
+          inviteUrl,
+          deliveryStatus: 'FAILED',
+          deliveryError: lastError,
+        };
       }
     }
 
+    const deliveryStatus =
+      lastError && !sawNotConfigured ? 'FAILED' : 'NOT_CONFIGURED';
+    const deliveryError =
+      lastError ||
+      'SMTP email transport is not configured (set SMTP_HOST/SMTP_USER/SMTP_PASS).';
     this.logger.warn(
-      `Member invitation email not sent via SMTP for ${input.email} (tenant ${input.tenantId}, role ${input.roleName}) [token redacted].`,
+      `Member invitation email not sent (${deliveryStatus}) for ${input.email} (tenant ${input.tenantId}, role ${input.roleName}) [token redacted]: ${deliveryError}`,
     );
-    return inviteUrl;
+    return {
+      inviteUrl,
+      deliveryStatus,
+      deliveryError,
+    };
   }
 }

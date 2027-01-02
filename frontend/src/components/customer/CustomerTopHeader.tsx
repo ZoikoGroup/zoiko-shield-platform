@@ -256,7 +256,7 @@ export function CustomerTopHeader({
     .toUpperCase() || "ZS";
 
   return (
-    <header className="relative h-[68px] shrink-0 w-full bg-[#07101e]/95 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 z-20">
+    <header className="relative h-[68px] shrink-0 w-full bg-surface/95 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 z-20">
       {/* Left Controls: Customer Workspace Switcher + Data Residency Region */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
@@ -272,7 +272,7 @@ export function CustomerTopHeader({
           <button
             type="button"
             onClick={() => setWorkspaceMenuOpen((v) => !v)}
-            className="flex items-center gap-2 sm:gap-3 px-2 sm:px-3.5 py-1.5 rounded-xl bg-[#0c1829] hover:bg-[#102036] border border-slate-700/70 transition-colors max-w-full"
+            className="flex items-center gap-2 sm:gap-3 px-2 sm:px-3.5 py-1.5 rounded-xl bg-raised hover:bg-overlay border border-slate-700/70 transition-colors max-w-full"
           >
             <div className="w-8 h-8 shrink-0 rounded-lg bg-red-950/80 border border-red-500/40 flex items-center justify-center">
               <Shield className="w-4 h-4 text-red-400" />
@@ -287,7 +287,7 @@ export function CustomerTopHeader({
           </button>
 
           {workspaceMenuOpen && (
-            <div className="absolute inset-x-2 top-full mt-2 sm:inset-x-auto sm:top-auto sm:left-0 sm:w-72 rounded-xl bg-[#0b1526] border border-slate-700/80 shadow-2xl p-2 z-50 space-y-1">
+            <div className="absolute inset-x-2 top-full mt-2 sm:inset-x-auto sm:top-auto sm:left-0 sm:w-72 rounded-xl bg-raised border border-slate-700/80 shadow-2xl p-2 z-50 space-y-1">
               <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
                 Separated Workspace Portals
               </div>
@@ -357,7 +357,7 @@ export function CustomerTopHeader({
         {regionMeta && (
           <div
             title={`Data residency: ${regionMeta.code}`}
-            className="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0c1829] border border-slate-700/70 text-xs font-medium text-slate-200"
+            className="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-raised border border-slate-700/70 text-xs font-medium text-slate-200"
           >
             <Globe className="w-3.5 h-3.5 text-cyan-400" />
             <span>{regionMeta.shortLabel}</span>
@@ -385,7 +385,7 @@ export function CustomerTopHeader({
             }}
             placeholder="Search Zoiko Shield..."
             aria-label="Search Zoiko Shield"
-            className="w-full pl-9 pr-8 py-2 rounded-xl bg-[#0c1829] border border-slate-700/70 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500/60"
+            className="w-full pl-9 pr-8 py-2 rounded-xl bg-raised border border-slate-700/70 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500/60"
           />
           <Search className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2" />
         </div>
@@ -396,18 +396,18 @@ export function CustomerTopHeader({
             type="button"
             aria-label="Notifications"
             onClick={() => setNotifOpen((v) => !v)}
-            className="relative p-2 rounded-xl bg-[#0c1829] hover:bg-[#102036] border border-slate-700/70 text-slate-200 transition-colors"
+            className="relative p-2 rounded-xl bg-raised hover:bg-overlay border border-slate-700/70 text-slate-200 transition-colors"
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-[10px] font-bold text-white flex items-center justify-center shadow">
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-[10px] font-bold text-[#ffffff] flex items-center justify-center shadow">
                 {unreadCount}
               </span>
             )}
           </button>
 
           {notifOpen && (
-            <div className="absolute inset-x-2 top-full mt-2 sm:inset-x-auto sm:top-auto sm:right-0 sm:w-80 rounded-xl bg-[#0b1526] border border-slate-700/80 shadow-2xl p-3 z-50 space-y-2">
+            <div className="absolute inset-x-2 top-full mt-2 sm:inset-x-auto sm:top-auto sm:right-0 sm:w-80 rounded-xl bg-raised border border-slate-700/80 shadow-2xl p-3 z-50 space-y-2">
               <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                 <span className="text-xs font-semibold text-white">
                   Active Security Notifications ({notifications.length})
@@ -479,7 +479,7 @@ export function CustomerTopHeader({
           type="button"
           aria-label="Documentation and Help"
           onClick={() => router.push("/trust")}
-          className="p-2 rounded-xl bg-[#0c1829] hover:bg-[#102036] border border-slate-700/70 text-slate-200 transition-colors"
+          className="p-2 rounded-xl bg-raised hover:bg-overlay border border-slate-700/70 text-slate-200 transition-colors"
         >
           <HelpCircle className="w-4 h-4" />
         </button>
@@ -489,7 +489,7 @@ export function CustomerTopHeader({
           <button
             type="button"
             onClick={() => setProfileOpen((v) => !v)}
-            className="flex items-center gap-2.5 pl-2 pr-2 sm:pr-3 py-1.5 rounded-xl bg-[#0c1829] hover:bg-[#102036] border border-slate-700/70 transition-colors"
+            className="flex items-center gap-2.5 pl-2 pr-2 sm:pr-3 py-1.5 rounded-xl bg-raised hover:bg-overlay border border-slate-700/70 transition-colors"
           >
             <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-900 font-bold text-xs flex items-center justify-center">
               {initials}
@@ -504,7 +504,7 @@ export function CustomerTopHeader({
           </button>
 
           {profileOpen && (
-            <div className="absolute inset-x-2 top-full mt-2 sm:inset-x-auto sm:top-auto sm:right-0 sm:w-60 rounded-xl bg-[#0b1526] border border-slate-700/80 shadow-2xl p-2 z-50 space-y-1">
+            <div className="absolute inset-x-2 top-full mt-2 sm:inset-x-auto sm:top-auto sm:right-0 sm:w-60 rounded-xl bg-raised border border-slate-700/80 shadow-2xl p-2 z-50 space-y-1">
               <div className="px-3 py-2 border-b border-slate-800">
                 <div className="text-xs font-semibold text-white">
                   {displayUserName}

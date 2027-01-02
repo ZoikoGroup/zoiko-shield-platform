@@ -783,7 +783,7 @@ export function CustomerDashboardView() {
   };
 
   return (
-    <div className="w-full min-h-full bg-gradient-to-b from-[#071120] via-[#060f1d] to-[#050c18] text-slate-100 px-6 py-5 space-y-5">
+    <div className="w-full min-h-full bg-gradient-to-b from-canvas via-canvas to-canvas text-slate-100 px-6 py-5 space-y-5">
       {/* Top Title Row + 3 Mode Switcher Tabs + Provenance Stamp */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
@@ -800,7 +800,7 @@ export function CustomerDashboardView() {
           <div
             role="tablist"
             aria-label="Customer Dashboard View Modes"
-            className="inline-flex items-center max-w-full overflow-x-auto rounded-xl bg-[#0a1628] border border-slate-800 p-1 gap-1 shadow-lg"
+            className="inline-flex items-center max-w-full overflow-x-auto rounded-xl bg-raised border border-slate-800 p-1 gap-1 shadow-lg"
           >
             <button
               type="button"
@@ -809,7 +809,7 @@ export function CustomerDashboardView() {
               onClick={() => setViewMode("EXECUTIVE_VIEW")}
               className={`flex items-center gap-2.5 px-4 py-2 rounded-lg text-left transition-all ${
                 viewMode === "EXECUTIVE_VIEW"
-                  ? "bg-gradient-to-r from-[#b91c1c] to-[#991b1b] text-white border border-red-400/50 shadow-[0_0_20px_rgba(220,38,38,0.35)]"
+                  ? "bg-gradient-to-r from-[#b91c1c] to-[#991b1b] text-[#ffffff] border border-red-400/50 shadow-[0_0_20px_rgba(220,38,38,0.35)]"
                   : "text-slate-300 hover:text-white hover:bg-slate-800/50"
               }`}
             >
@@ -835,7 +835,7 @@ export function CustomerDashboardView() {
               onClick={() => setViewMode("SOC_VIEW")}
               className={`flex items-center gap-2.5 px-4 py-2 rounded-lg text-left transition-all ${
                 viewMode === "SOC_VIEW"
-                  ? "bg-gradient-to-r from-[#b91c1c] to-[#991b1b] text-white border border-red-400/50 shadow-[0_0_20px_rgba(220,38,38,0.35)]"
+                  ? "bg-gradient-to-r from-[#b91c1c] to-[#991b1b] text-[#ffffff] border border-red-400/50 shadow-[0_0_20px_rgba(220,38,38,0.35)]"
                   : "text-slate-300 hover:text-white hover:bg-slate-800/50"
               }`}
             >
@@ -861,7 +861,7 @@ export function CustomerDashboardView() {
               onClick={() => setViewMode("ACCOUNT_VIEW")}
               className={`flex items-center gap-2.5 px-4 py-2 rounded-lg text-left transition-all ${
                 viewMode === "ACCOUNT_VIEW"
-                  ? "bg-gradient-to-r from-[#b91c1c] to-[#991b1b] text-white border border-red-400/50 shadow-[0_0_20px_rgba(220,38,38,0.35)]"
+                  ? "bg-gradient-to-r from-[#b91c1c] to-[#991b1b] text-[#ffffff] border border-red-400/50 shadow-[0_0_20px_rgba(220,38,38,0.35)]"
                   : "text-slate-300 hover:text-white hover:bg-slate-800/50"
               }`}
             >
@@ -888,7 +888,7 @@ export function CustomerDashboardView() {
               onClick={fetchLiveDashboardData}
               disabled={isRefreshing}
               title="Refresh live telemetry from backend"
-              className="p-2 rounded-xl bg-[#0a1628] hover:bg-[#102036] border border-slate-800 text-slate-300 hover:text-white transition-all disabled:opacity-50"
+              className="p-2 rounded-xl bg-raised hover:bg-overlay border border-slate-800 text-slate-300 hover:text-white transition-all disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${
@@ -924,7 +924,7 @@ export function CustomerDashboardView() {
                   setSelectedKpi((k) => (k === "POSTURE" ? null : "POSTURE"));
                 }
               }}
-              className={`rounded-2xl bg-[#0a1628]/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
+              className={`rounded-2xl bg-raised/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
                 selectedKpi === "POSTURE"
                   ? "border-emerald-500/70 ring-1 ring-emerald-500/40"
                   : "border-slate-800/90 hover:border-slate-700"
@@ -977,7 +977,7 @@ export function CustomerDashboardView() {
                   );
                 }
               }}
-              className={`rounded-2xl bg-[#0a1628]/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
+              className={`rounded-2xl bg-raised/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
                 selectedKpi === "EXPOSURES"
                   ? "border-red-500/70 ring-1 ring-red-500/40"
                   : "border-slate-800/90 hover:border-slate-700"
@@ -1024,7 +1024,7 @@ export function CustomerDashboardView() {
                   setSelectedKpi((k) => (k === "COVERAGE" ? null : "COVERAGE"));
                 }
               }}
-              className={`rounded-2xl bg-[#0a1628]/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
+              className={`rounded-2xl bg-raised/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
                 selectedKpi === "COVERAGE"
                   ? "border-sky-500/70 ring-1 ring-sky-500/40"
                   : "border-slate-800/90 hover:border-slate-700"
@@ -1075,7 +1075,7 @@ export function CustomerDashboardView() {
                   );
                 }
               }}
-              className={`rounded-2xl bg-[#0a1628]/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
+              className={`rounded-2xl bg-raised/95 border p-4 shadow-xl flex flex-col justify-between cursor-pointer transition-all ${
                 selectedKpi === "INCIDENTS"
                   ? "border-red-500/70 ring-1 ring-red-500/40"
                   : "border-slate-800/90 hover:border-slate-700"
@@ -1118,7 +1118,7 @@ export function CustomerDashboardView() {
 
           {/* Interactive KPI Drilldown Drawer (opens when any KPI card is clicked) */}
           {selectedKpi && (
-            <div className="rounded-2xl bg-[#0c1b33] border border-cyan-500/40 p-4 shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="rounded-2xl bg-raised border border-cyan-500/40 p-4 shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="text-xs font-mono uppercase tracking-wider text-cyan-400">
                   Live Executive KPI Drilldown • {regionMeta.displayName} • Pack{" "}
@@ -1159,7 +1159,7 @@ export function CustomerDashboardView() {
           {/* Row 2: Priority Actions (5 cols) + Security Risk Trend (7 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Priority Actions */}
-            <div className="lg:col-span-5 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
+            <div className="lg:col-span-5 rounded-2xl bg-raised/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-slate-300" />
@@ -1179,7 +1179,7 @@ export function CustomerDashboardView() {
                     <Plus className="w-3 h-3" />
                     <span>New Action</span>
                   </button>
-                  <span className="w-5 h-5 rounded-full bg-red-600 text-[11px] font-bold text-white flex items-center justify-center">
+                  <span className="w-5 h-5 rounded-full bg-red-600 text-[11px] font-bold text-[#ffffff] flex items-center justify-center">
                     {pendingActionsCount}
                   </span>
                 </div>
@@ -1188,7 +1188,7 @@ export function CustomerDashboardView() {
               {newActionModalOpen && (
                 <form
                   onSubmit={handleCreatePriorityAction}
-                  className="mb-3 p-3 rounded-xl bg-[#0d1c33] border border-slate-700 space-y-2"
+                  className="mb-3 p-3 rounded-xl bg-overlay border border-slate-700 space-y-2"
                 >
                   <div className="text-xs font-semibold text-white">
                     Add New Priority Action (No Duplicates)
@@ -1202,7 +1202,7 @@ export function CustomerDashboardView() {
                         setDuplicateError(null);
                       }}
                       placeholder="Enter priority action title..."
-                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#081221] border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-surface border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
                     />
                     <select
                       aria-label="New Priority Action Severity"
@@ -1216,7 +1216,7 @@ export function CustomerDashboardView() {
                             | "Low"
                         )
                       }
-                      className="px-2 py-1.5 rounded-lg bg-[#081221] border border-slate-700 text-xs text-slate-200"
+                      className="px-2 py-1.5 rounded-lg bg-surface border border-slate-700 text-xs text-slate-200"
                     >
                       <option value="Critical">Critical</option>
                       <option value="High">High</option>
@@ -1225,7 +1225,7 @@ export function CustomerDashboardView() {
                     </select>
                     <button
                       type="submit"
-                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white"
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-[#ffffff]"
                     >
                       Add
                     </button>
@@ -1263,8 +1263,8 @@ export function CustomerDashboardView() {
                       }}
                       className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border transition-all cursor-pointer group ${
                         selectedActionId === item.id
-                          ? "bg-[#14294a] border-cyan-500/50"
-                          : "bg-[#0d1c33]/90 hover:bg-[#122644] border-slate-800/80"
+                          ? "bg-overlay border-cyan-500/50"
+                          : "bg-overlay/90 hover:bg-overlay border-slate-800/80"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -1306,7 +1306,7 @@ export function CustomerDashboardView() {
               </div>
 
               {selectedAction && (
-                <div className="mt-3 p-3 rounded-xl bg-[#0d1c33] border border-cyan-500/40 space-y-2 text-xs">
+                <div className="mt-3 p-3 rounded-xl bg-overlay border border-cyan-500/40 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-white">
                       {selectedAction.title}
@@ -1343,7 +1343,7 @@ export function CustomerDashboardView() {
             </div>
 
             {/* Security Risk Trend (Dynamic Window: Last 30 days / Last 7 days / Last 90 days) */}
-            <div className="lg:col-span-7 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
+            <div className="lg:col-span-7 rounded-2xl bg-raised/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-sky-400" />
@@ -1356,7 +1356,7 @@ export function CustomerDashboardView() {
                     aria-label="Security Risk Trend Time Window"
                     value={trendWindow}
                     onChange={(e) => setTrendWindow(e.target.value)}
-                    className="appearance-none bg-[#0d1c33] border border-slate-700/80 rounded-lg pl-3 pr-7 py-1 text-xs text-slate-200 focus:outline-none cursor-pointer"
+                    className="appearance-none bg-overlay border border-slate-700/80 rounded-lg pl-3 pr-7 py-1 text-xs text-slate-200 focus:outline-none cursor-pointer"
                   >
                     <option>Last 30 days</option>
                     <option>Last 7 days</option>
@@ -1522,7 +1522,7 @@ export function CustomerDashboardView() {
           {/* Row 3: Threat Activity Overview (4 cols) + Top Threat Categories (4 cols) + Detection Coverage (4 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Threat Activity Overview */}
-            <div className="lg:col-span-4 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
+            <div className="lg:col-span-4 rounded-2xl bg-raised/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-sky-400" />
@@ -1535,7 +1535,7 @@ export function CustomerDashboardView() {
                     aria-label="Threat Activity Time Window"
                     value={activityWindow}
                     onChange={(e) => setActivityWindow(e.target.value)}
-                    className="appearance-none bg-[#0d1c33] border border-slate-700/80 rounded-lg pl-2.5 pr-6 py-1 text-[11px] text-slate-200 focus:outline-none cursor-pointer"
+                    className="appearance-none bg-overlay border border-slate-700/80 rounded-lg pl-2.5 pr-6 py-1 text-[11px] text-slate-200 focus:outline-none cursor-pointer"
                   >
                     <option>Last 24 hours</option>
                     <option>Last 7 days</option>
@@ -1618,7 +1618,7 @@ export function CustomerDashboardView() {
             </div>
 
             {/* Top Threat Categories (Clickable to filter Recent Critical Alerts) */}
-            <div className="lg:col-span-4 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
+            <div className="lg:col-span-4 rounded-2xl bg-raised/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-slate-300" />
@@ -1674,7 +1674,7 @@ export function CustomerDashboardView() {
             </div>
 
             {/* Detection Coverage Donut + Interactive Assets & Sources */}
-            <div className="lg:col-span-4 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
+            <div className="lg:col-span-4 rounded-2xl bg-raised/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <Crosshair className="w-4 h-4 text-emerald-400" />
@@ -1801,7 +1801,7 @@ export function CustomerDashboardView() {
           {/* Row 4: Recent Critical Alerts (7 cols) + Assurance & Compliance (5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Recent Critical Alerts Table */}
-            <div className="lg:col-span-7 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 shadow-xl">
+            <div className="lg:col-span-7 rounded-2xl bg-raised/95 border border-slate-800/90 p-4 shadow-xl">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <Bell className="w-4 h-4 text-slate-300" />
@@ -1900,7 +1900,7 @@ export function CustomerDashboardView() {
               </div>
 
               {selectedAlert && (
-                <div className="mt-3 p-3 rounded-xl bg-[#0d1c33] border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                <div className="mt-3 p-3 rounded-xl bg-overlay border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                   <div>
                     <div className="font-bold text-white">
                       {selectedAlert.title} ({selectedAlert.source})
@@ -1930,7 +1930,7 @@ export function CustomerDashboardView() {
             </div>
 
             {/* Assurance & Compliance (3 Clickable Circular Gauges) */}
-            <div className="lg:col-span-5 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
+            <div className="lg:col-span-5 rounded-2xl bg-raised/95 border border-slate-800/90 p-4 shadow-xl flex flex-col justify-between">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -2076,7 +2076,7 @@ export function CustomerDashboardView() {
               </div>
 
               {selectedGauge && (
-                <div className="mt-2 p-2.5 rounded-xl bg-[#0d1c33] border border-emerald-500/30 text-[11px] text-slate-300">
+                <div className="mt-2 p-2.5 rounded-xl bg-overlay border border-emerald-500/30 text-[11px] text-slate-300">
                   {selectedGauge === "CONTROLS" &&
                     `Policy Pack ${activePolicyPack.policy_key} (${activePolicyPack.version}): 17/20 controls passing continuous verification.`}
                   {selectedGauge === "FRESHNESS" &&
@@ -2096,7 +2096,7 @@ export function CustomerDashboardView() {
       {viewMode === "SOC_VIEW" && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-4">
+            <div className="rounded-2xl bg-raised/95 border border-slate-800 p-4">
               <div className="text-xs text-slate-400">Open Triage Queue</div>
               <div className="text-2xl font-extrabold text-white mt-1">
                 {IS_TEST_ENV ? 18 : alerts.length} Alerts
@@ -2105,7 +2105,7 @@ export function CustomerDashboardView() {
                 {alerts.filter((a) => a.severity === "Critical").length} P1 Critical • Live Queue
               </div>
             </div>
-            <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-4">
+            <div className="rounded-2xl bg-raised/95 border border-slate-800 p-4">
               <div className="text-xs text-slate-400">
                 Active Detection Pack (G07)
               </div>
@@ -2116,7 +2116,7 @@ export function CustomerDashboardView() {
                 Entity Risk Graph Correlation Active
               </div>
             </div>
-            <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-4">
+            <div className="rounded-2xl bg-raised/95 border border-slate-800 p-4">
               <div className="text-xs text-slate-400">
                 Pending SOAR Proposals (G04)
               </div>
@@ -2131,7 +2131,7 @@ export function CustomerDashboardView() {
                   : "0 pending quorum approvals"}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-4">
+            <div className="rounded-2xl bg-raised/95 border border-slate-800 p-4">
               <div className="text-xs text-slate-400">
                 Telemetry Continuity (G03)
               </div>
@@ -2146,7 +2146,7 @@ export function CustomerDashboardView() {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-5 space-y-3">
+          <div className="rounded-2xl bg-raised/95 border border-slate-800 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-white">
@@ -2231,7 +2231,7 @@ export function CustomerDashboardView() {
       {viewMode === "ACCOUNT_VIEW" && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-4 space-y-2">
+            <div className="rounded-2xl bg-raised/95 border border-slate-800 p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-400">
                   Data Residency &amp; Policy Pack (G02)
@@ -2255,7 +2255,7 @@ export function CustomerDashboardView() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-4 space-y-2">
+            <div className="rounded-2xl bg-raised/95 border border-slate-800 p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-400">
                   Active Service Entitlements
@@ -2283,7 +2283,7 @@ export function CustomerDashboardView() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-4 space-y-2">
+            <div className="rounded-2xl bg-raised/95 border border-slate-800 p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-400">
                   Storage &amp; Query Economics (G08)
@@ -2303,7 +2303,7 @@ export function CustomerDashboardView() {
           </div>
 
           {/* 7-Class Retention Summary Table (Driven by the winning policy_pack) */}
-          <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800 p-5 space-y-3">
+          <div className="rounded-2xl bg-raised/95 border border-slate-800 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-white">

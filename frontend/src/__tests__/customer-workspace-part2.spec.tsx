@@ -551,17 +551,44 @@ describe('Settings', () => {
         method: 'POST',
         path: `/api/v1/tenants/${TENANT_ID}/invitations`,
         status: 201,
-        body: { invitationId: 'i1', expiresAt: '2026-11-12T10:00:00Z', token: 'tok-123' },
+        body: {
+          invitationId: 'i1',
+          expiresAt: '2026-11-12T10:00:00Z',
+          emailDeliveryStatus: 'PROVIDER_ACCEPTED',
+          token: 'tok-123',
+        },
       },
     ]);
     render(<CustomerSettingsSection />);
     await invite();
 
-    const noticeEl = await screen.findByText(/Invitation created and queued for email delivery to new.member@example.test/);
+    const noticeEl = await screen.findByText(/Invitation sent to new.member@example.test/);
     expect(noticeEl).not.toHaveTextContent('tok-123');
     const [, init] = callsTo(spy, 'POST', `/api/v1/tenants/${TENANT_ID}/invitations`)[0];
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({ invitedEmail: 'new.member@example.test', roleId: 'r-owner' });
     await waitFor(() => expect(callsTo(spy, 'GET', `/api/v1/tenants/${TENANT_ID}/invitations`).length).toBeGreaterThanOrEqual(2));
+  });
+
+  it('warns honestly when invitation email transport is not configured', async () => {
+    mockBackend([
+      ...SETTINGS_ROUTES,
+      {
+        method: 'POST',
+        path: `/api/v1/tenants/${TENANT_ID}/invitations`,
+        status: 201,
+        body: {
+          invitationId: 'i2',
+          expiresAt: '2026-11-12T10:00:00Z',
+          emailDeliveryStatus: 'NOT_CONFIGURED',
+          emailDeliveryError: 'SMTP email transport is not configured',
+        },
+      },
+    ]);
+    render(<CustomerSettingsSection />);
+    await invite();
+
+    expect(await screen.findByText(/Pending invitation created for new.member@example.test/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Invitation email could not be delivered \(NOT_CONFIGURED/);
   });
 
   it('shows the backend error when the invitation is refused', async () => {

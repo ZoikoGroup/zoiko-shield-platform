@@ -157,7 +157,7 @@ export function CustomerSidebar() {
     )}
     <aside
       aria-label="Customer Workspace Navigation"
-      className={`w-[248px] max-w-[85vw] shrink-0 h-screen bg-[#060d18] border-r border-slate-800/80 flex flex-col justify-between select-none transition-transform duration-300 fixed inset-y-0 left-0 z-50 lg:static lg:z-30 lg:translate-x-0 ${
+      className={`w-[248px] max-w-[85vw] shrink-0 h-screen bg-surface border-r border-slate-800/80 flex flex-col justify-between select-none transition-transform duration-300 fixed inset-y-0 left-0 z-50 lg:static lg:z-30 lg:translate-x-0 ${
         mobileOpen ? "translate-x-0" : "-translate-x-full"
       }`}
     >
@@ -193,13 +193,13 @@ export function CustomerSidebar() {
                 href={item.href}
                 className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-[13px] font-medium transition-all ${
                   active
-                    ? "bg-gradient-to-r from-[#b91c1c] via-[#991b1b] to-[#7f1d1d]/80 text-white shadow-[0_0_18px_rgba(220,38,38,0.35)] border border-red-500/40"
+                    ? "bg-gradient-to-r from-[#b91c1c] via-[#991b1b] to-[#7f1d1d]/80 text-[#ffffff] shadow-[0_0_18px_rgba(220,38,38,0.35)] border border-red-500/40"
                     : "text-slate-300/90 hover:text-white hover:bg-slate-800/50 border border-transparent"
                 }`}
               >
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    active ? "text-white" : "text-slate-400"
+                    active ? "text-[#ffffff]" : "text-slate-400"
                   }`}
                 />
                 <span className="truncate">{item.label}</span>
@@ -210,7 +210,7 @@ export function CustomerSidebar() {
       </div>
 
       {/* Bottom Integrations, Settings & Brand Assurance Card */}
-      <div className="px-3 pb-3 pt-2 border-t border-slate-800/70 space-y-2 bg-[#060d18]">
+      <div className="px-3 pb-3 pt-2 border-t border-slate-800/70 space-y-2 bg-surface">
         <div className="space-y-0.5">
           {CUSTOMER_FOOTER_NAV.map((item) => {
             const Icon = item.icon;
@@ -221,13 +221,13 @@ export function CustomerSidebar() {
                 href={item.href}
                 className={`flex items-center gap-3 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all ${
                   active
-                    ? "bg-gradient-to-r from-[#b91c1c] via-[#991b1b] to-[#7f1d1d]/80 text-white shadow-[0_0_18px_rgba(220,38,38,0.35)] border border-red-500/40"
+                    ? "bg-gradient-to-r from-[#b91c1c] via-[#991b1b] to-[#7f1d1d]/80 text-[#ffffff] shadow-[0_0_18px_rgba(220,38,38,0.35)] border border-red-500/40"
                     : "text-slate-300/85 hover:text-white hover:bg-slate-800/50 border border-transparent"
                 }`}
               >
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    active ? "text-white" : "text-slate-400"
+                    active ? "text-[#ffffff]" : "text-slate-400"
                   }`}
                 />
                 <span>{item.label}</span>
@@ -237,7 +237,7 @@ export function CustomerSidebar() {
         </div>
 
         {/* Zoiko Shield Brand Card */}
-        <div className="p-3 rounded-xl bg-gradient-to-br from-[#0b1628] to-[#08101e] border border-slate-800/90 flex items-center gap-3 shadow-inner">
+        <div className="p-3 rounded-xl bg-gradient-to-br from-raised to-surface border border-slate-800/90 flex items-center gap-3 shadow-inner">
           <div className="w-9 h-9 rounded-lg bg-red-950/70 border border-red-500/40 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(239,68,68,0.25)]">
             <Shield className="w-5 h-5 text-red-400" />
           </div>

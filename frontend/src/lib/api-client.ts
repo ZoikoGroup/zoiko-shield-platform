@@ -809,7 +809,10 @@ export class ZoikoShieldApiClient {
       assignedRole: rawResult.assignedRole || assignedRole,
       token: rawResult.token || "",
       status: (rawResult.status as any) || "PENDING",
+      expiresAt: rawResult.expiresAt,
       createdAt: rawResult.createdAt || new Date().toISOString(),
+      emailDeliveryStatus: rawResult.emailDeliveryStatus,
+      emailDeliveryError: rawResult.emailDeliveryError,
     };
 
     const state = getState();

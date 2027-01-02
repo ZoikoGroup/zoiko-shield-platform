@@ -184,7 +184,7 @@ export default function IncidentHistory({
       {open && shown.length > 0 && (
         <ol className="max-h-96 space-y-2 overflow-y-auto pr-1">
           {shown.map((i) => (
-            <li key={i.key} className="rounded-xl border border-slate-700/60 bg-[#07101e] p-2.5 space-y-1">
+            <li key={i.key} className="rounded-xl border border-slate-700/60 bg-surface p-2.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${KIND_STYLE[i.kind]}`}>{i.kind}</span>
                 <span className="text-slate-500">{when(i.at)}</span>

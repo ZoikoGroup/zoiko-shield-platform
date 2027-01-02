@@ -127,7 +127,7 @@ export default function TenantAdministratorDashboardPage() {
   };
 
   return (
-    <div className="p-6 space-y-6 bg-[#060e1a] min-h-full text-slate-100">
+    <div className="p-6 space-y-6 bg-canvas min-h-full text-slate-100">
       {/* Role-Separation Header Banner */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-800">
         <div>
@@ -198,7 +198,7 @@ export default function TenantAdministratorDashboardPage() {
 
       {/* Top 4 Tenant Admin KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-4 space-y-2.5">
+        <div className="rounded-xl bg-raised border border-slate-800 p-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Isolation &amp; Residency (G02)</span>
             <Lock className="w-4 h-4 text-emerald-400" />
@@ -227,7 +227,7 @@ export default function TenantAdministratorDashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-4 space-y-2.5">
+        <div className="rounded-xl bg-raised border border-slate-800 p-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Connectors &amp; Vault Secrets (G09)</span>
             <KeyRound className="w-4 h-4 text-sky-400" />
@@ -247,7 +247,7 @@ export default function TenantAdministratorDashboardPage() {
           </Link>
         </div>
 
-        <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-4 space-y-2.5">
+        <div className="rounded-xl bg-raised border border-slate-800 p-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>SOAR Freeze Epoch &amp; Quorum (G04)</span>
             <ShieldCheck className="w-4 h-4 text-amber-400" />
@@ -280,7 +280,7 @@ export default function TenantAdministratorDashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-4 space-y-2.5">
+        <div className="rounded-xl bg-raised border border-slate-800 p-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Retention &amp; Legal Holds (G08)</span>
             <Scale className="w-4 h-4 text-violet-400" />
@@ -307,7 +307,7 @@ export default function TenantAdministratorDashboardPage() {
       </div>
 
       {/* G02 Per-Subsystem Boundary Enforcement Matrix */}
-      <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-5 space-y-4">
+      <div className="rounded-xl bg-raised border border-slate-800 p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-bold text-white">
@@ -402,7 +402,7 @@ export default function TenantAdministratorDashboardPage() {
         </div>
 
         {/* Selected Subsystem Live Boundary Receipt */}
-        <div className="rounded-xl bg-[#071020] border border-cyan-500/30 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="rounded-xl bg-surface border border-cyan-500/30 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-bold text-cyan-300">
               <FileCheck2 className="w-4 h-4" />
@@ -434,7 +434,7 @@ export default function TenantAdministratorDashboardPage() {
 
       {/* Bottom Grid: Quick Admin Modules */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-4 space-y-2.5">
+        <div className="rounded-xl bg-raised border border-slate-800 p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <Database className="w-4 h-4 text-sky-400" />
             <span>Durable Ingestion &amp; Controlled Replay (G03)</span>
@@ -451,7 +451,7 @@ export default function TenantAdministratorDashboardPage() {
           </Link>
         </div>
 
-        <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-4 space-y-2.5">
+        <div className="rounded-xl bg-raised border border-slate-800 p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <Users className="w-4 h-4 text-emerald-400" />
             <span>Team RBAC &amp; Distinct-Person Approvers (G04)</span>
@@ -468,7 +468,7 @@ export default function TenantAdministratorDashboardPage() {
           </Link>
         </div>
 
-        <div className="rounded-xl bg-[#0b1629] border border-slate-800 p-4 space-y-2.5">
+        <div className="rounded-xl bg-raised border border-slate-800 p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <Activity className="w-4 h-4 text-amber-400" />
             <span>Billing, Metering &amp; Storage Economics (G08)</span>

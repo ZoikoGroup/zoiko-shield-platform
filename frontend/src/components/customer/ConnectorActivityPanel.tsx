@@ -116,7 +116,7 @@ export default function ConnectorActivityPanel({ connectorId }: { connectorId: s
   };
 
   return (
-    <div className="rounded-xl border border-slate-700/80 bg-[#07101e] p-3 space-y-2" aria-label="Recent activity">
+    <div className="rounded-xl border border-slate-700/80 bg-surface p-3 space-y-2" aria-label="Recent activity">
       <div className="flex items-center justify-between gap-2">
         <div className="text-slate-300 font-semibold">Recent activity</div>
         <div className="flex items-center gap-2 text-slate-500">
@@ -125,7 +125,7 @@ export default function ConnectorActivityPanel({ connectorId }: { connectorId: s
             type="button"
             onClick={refresh}
             disabled={refreshing}
-            className="px-2.5 py-1 rounded-lg bg-[#0c1829] border border-slate-700/80 text-[11px] font-semibold text-slate-100 disabled:opacity-50"
+            className="px-2.5 py-1 rounded-lg bg-raised border border-slate-700/80 text-[11px] font-semibold text-slate-100 disabled:opacity-50"
           >
             {refreshing ? "Refreshing…" : "Refresh"}
           </button>
