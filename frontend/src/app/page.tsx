@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useDemoState, DemoState } from "@/lib/demo-state";
 import { ZoikoShieldApiClient } from "@/lib/api-client";
@@ -39,6 +39,15 @@ import {
   DegradedState,
 } from "@/components/states/mandatory-ui-states";
 
+const TIME_RANGE_OPTIONS = [
+  { label: "Last 24 hours", shortLabel: "24 hours", hours: 24 },
+  { label: "Last 7 days", shortLabel: "7 days", hours: 24 * 7 },
+  { label: "Last 30 days", shortLabel: "30 days", hours: 24 * 30 },
+  { label: "Last 90 days", shortLabel: "90 days", hours: 24 * 90 },
+] as const;
+
+type TimeRangeLabel = (typeof TIME_RANGE_OPTIONS)[number]["label"];
+
 function AuthenticatedDashboardView({
   state,
   setDemoState,
@@ -47,10 +56,60 @@ function AuthenticatedDashboardView({
   setDemoState: (s: DemoState | ((prev: DemoState) => DemoState)) => void;
 }) {
   const [activeQueueFilter, setActiveQueueFilter] = useState<"all" | "critical" | "unassigned" | "sla">("all");
-  const [timeRange, setTimeRange] = useState("Last 24 hours");
+  const [timeRange, setTimeRange] = useState<TimeRangeLabel>("Last 24 hours");
+  const [timeMenuOpen, setTimeMenuOpen] = useState(false);
+  const timeMenuRef = useRef<HTMLDivElement>(null);
 
-  const activeAlerts = (state.alerts || []).filter((a: Alert) => a.status === "NEW");
-  const activeCases = (state.cases || []).filter((c) => c.status !== "CLOSED");
+  useEffect(() => {
+    if (!timeMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (timeMenuRef.current && !timeMenuRef.current.contains(event.target as Node)) {
+        setTimeMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTimeMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [timeMenuOpen]);
+
+  const selectedWindow =
+    TIME_RANGE_OPTIONS.find((opt) => opt.label === timeRange) ?? TIME_RANGE_OPTIONS[0];
+  const windowCutoffMs = Date.now() - selectedWindow.hours * 60 * 60 * 1000;
+
+  const isWithinTimeRange = useCallback(
+    (record: Record<string, unknown>) => {
+      const raw =
+        record.detectedAt ??
+        record.createdAt ??
+        record.created_at ??
+        record.timestamp ??
+        record.updatedAt ??
+        record.updated_at;
+      if (typeof raw !== "string" && !(raw instanceof Date)) return true;
+      const ms = new Date(raw).getTime();
+      if (Number.isNaN(ms)) return true;
+      return ms >= windowCutoffMs;
+    },
+    [windowCutoffMs]
+  );
+
+  const rangedAlerts = useMemo(
+    () => (state.alerts || []).filter((a: Alert) => isWithinTimeRange(a as unknown as Record<string, unknown>)),
+    [state.alerts, isWithinTimeRange]
+  );
+  const rangedCases = useMemo(
+    () => (state.cases || []).filter((c) => isWithinTimeRange(c as unknown as Record<string, unknown>)),
+    [state.cases, isWithinTimeRange]
+  );
+
+  const activeAlerts = rangedAlerts.filter((a: Alert) => a.status === "NEW");
+  const activeCases = rangedCases.filter((c) => c.status !== "CLOSED");
   const activeAiIncidents = (state.aiIncidents || []).filter((i) => i.state !== "CLOSED");
   const experienceStatus = state.experienceStatus?.status || "HEALTHY_SYNCED";
 
@@ -94,7 +153,7 @@ function AuthenticatedDashboardView({
     const baseAlerts = state.alerts || [];
 
     if (!isTest) {
-      return baseAlerts.map((a: Alert, idx: number) => ({
+      return rangedAlerts.map((a: Alert, idx: number) => ({
         id: a.id || `alert-${idx}`,
         severity: a.priority || (a.severity === "CRITICAL" ? "P1" : a.severity === "HIGH" ? "P2" : "P3"),
         title: a.title || "Security anomaly detected",
@@ -170,7 +229,7 @@ function AuthenticatedDashboardView({
         category: "sla",
       },
     ];
-  }, [state.alerts, state.cases]);
+  }, [state.alerts, rangedAlerts, state.cases]);
 
   const filteredQueue = useMemo(() => {
     if (activeQueueFilter === "critical") {
@@ -216,12 +275,55 @@ function AuthenticatedDashboardView({
             <Link href="/admin" className="px-3 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-950 border border-amber-500/40 text-xs font-semibold text-amber-200 transition-colors">Super Admin Console</Link>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-raised border border-line text-xs font-mono text-slate-300">
+        <div className="relative flex items-center gap-2" ref={timeMenuRef}>
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={timeMenuOpen}
+            aria-label={`Time range: ${timeRange}`}
+            onClick={() => setTimeMenuOpen((open) => !open)}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-raised hover:bg-overlay border border-line hover:border-cyan-500/40 text-xs font-mono text-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
             <span>{timeRange}</span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
-          </div>
+            <ChevronDown
+              className={cn(
+                "w-3 h-3 text-slate-400 transition-transform",
+                timeMenuOpen && "rotate-180"
+              )}
+            />
+          </button>
+          {timeMenuOpen && (
+            <ul
+              role="listbox"
+              aria-label="Select time range"
+              className="absolute right-0 top-full z-40 mt-1.5 min-w-[170px] overflow-hidden rounded-xl border border-line-strong bg-surface p-1 shadow-xl"
+            >
+              {TIME_RANGE_OPTIONS.map((option) => {
+                const selected = option.label === timeRange;
+                return (
+                  <li key={option.label} role="option" aria-selected={selected}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTimeRange(option.label);
+                        setTimeMenuOpen(false);
+                      }}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-mono transition-colors",
+                        selected
+                          ? "bg-cyan-500/15 text-cyan-300 font-semibold"
+                          : "text-slate-300 hover:bg-overlay hover:text-slate-100"
+                      )}
+                    >
+                      <span>{option.label}</span>
+                      {selected && <Check className="w-3.5 h-3.5 text-cyan-400" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       </div>
 
@@ -630,7 +732,7 @@ function AuthenticatedDashboardView({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-line gap-2">
               <div>
                 <h3 className="font-bold text-slate-100 text-sm">Threat activity</h3>
-                <p className="text-xs text-slate-400">Demonstration chart — illustrative 24-hour layout (not live telemetry)</p>
+                <p className="text-xs text-slate-400">Demonstration chart — illustrative {selectedWindow.shortLabel} layout (not live telemetry)</p>
               </div>
 
               <div className="flex items-center gap-3">
@@ -645,7 +747,7 @@ function AuthenticatedDashboardView({
                   </div>
                 </div>
                 <span className="px-2 py-0.5 rounded bg-line text-[10px] font-mono text-slate-300">
-                  24 hours
+                  {selectedWindow.shortLabel}
                 </span>
               </div>
             </div>

@@ -148,18 +148,18 @@ function severityBadgeClass(severity: string): string {
 }
 
 const PAGE_CLASS =
-  "w-full min-h-full bg-gradient-to-b from-[#071120] via-[#060f1d] to-[#050c18] text-slate-100 px-6 py-5 space-y-5";
-const CARD_CLASS = "rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl space-y-3";
+  "w-full min-h-full bg-gradient-to-b from-canvas via-canvas to-canvas text-slate-100 px-6 py-5 space-y-5";
+const CARD_CLASS = "rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl space-y-3";
 const BADGE_CLASS = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold";
 const NEUTRAL_BADGE = "bg-slate-800/80 border border-slate-600/40 text-slate-300";
 const GOOD_BADGE = "bg-emerald-950/80 border border-emerald-500/40 text-emerald-300";
 const WARN_BADGE = "bg-amber-950/80 border border-amber-500/40 text-amber-300";
 const BAD_BADGE = "bg-red-950/80 border border-red-500/40 text-red-300";
-const INPUT_CLASS = "px-3 py-1.5 rounded-xl bg-[#07101e] border border-slate-700 text-xs text-white";
+const INPUT_CLASS = "px-3 py-1.5 rounded-xl bg-surface border border-slate-700 text-xs text-white";
 const PRIMARY_BUTTON =
-  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-white disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-[#ffffff] disabled:opacity-50";
 const SECONDARY_BUTTON =
-  "px-3.5 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
 
 function PageHeader({ title, subtitle, loadedAt }: { title: string; subtitle: string; loadedAt: Date | null }) {
   return (
@@ -179,7 +179,7 @@ function Tabs<T extends string>({
   tabs,
   active,
   onChange,
-  activeClass = "bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-white",
+  activeClass = "bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-[#ffffff]",
 }: {
   tabs: readonly T[];
   active: T;
@@ -187,7 +187,7 @@ function Tabs<T extends string>({
   activeClass?: string;
 }) {
   return (
-    <div role="tablist" className="inline-flex items-center gap-1 bg-[#07101e] p-1 rounded-xl border border-slate-800/80">
+    <div role="tablist" className="inline-flex items-center gap-1 bg-surface p-1 rounded-xl border border-slate-800/80">
       {tabs.map((tab) => (
         <button
           key={tab}
@@ -222,7 +222,7 @@ function Kpi({
   mono?: boolean;
 }) {
   return (
-    <div className="rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-4 space-y-1.5 shadow-xl">
+    <div className="rounded-2xl bg-raised/95 border border-slate-800/90 p-4 space-y-1.5 shadow-xl">
       <div className="text-xs font-medium text-slate-300">{label}</div>
       <div className={`${mono ? "text-xl font-mono" : "text-3xl"} font-extrabold text-white`}>
         {source.loading ? "…" : source.error ? "—" : value}
@@ -359,7 +359,7 @@ export function CustomerDataSecuritySection() {
         loadedAt={findings.loadedAt}
       />
 
-      <div className="rounded-2xl bg-[#0a1526]/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-raised/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
         <button
           type="button"
@@ -565,7 +565,7 @@ export function CustomerDataSecuritySection() {
                     {findings.loading ? "Loading…" : findings.error ? "Findings unavailable." : "No open data risks to inspect."}
                   </div>
                 ) : (
-                  <div className="p-3.5 rounded-xl bg-[#0d1c33]/90 border border-slate-800 space-y-2 text-xs">
+                  <div className="p-3.5 rounded-xl bg-overlay/90 border border-slate-800 space-y-2 text-xs">
                     <div className="text-sm font-bold text-white">{selected.title}</div>
                     {selected.description && <p className="text-slate-300">{selected.description}</p>}
                     <div className="flex justify-between">
@@ -591,7 +591,7 @@ export function CustomerDataSecuritySection() {
                     <p className="text-[11px] text-slate-400 pt-1">{selected.assertion?.reason}</p>
                     <Link
                       href="/customer/exposure-management"
-                      className="w-full mt-2 py-2 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-white inline-flex items-center justify-center"
+                      className="w-full mt-2 py-2 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-[#ffffff] inline-flex items-center justify-center"
                     >
                       Open in Exposure Management →
                     </Link>
@@ -737,7 +737,7 @@ export function CustomerCloudSecuritySection() {
         loadedAt={findings.loadedAt}
       />
 
-      <div className="rounded-2xl bg-[#0a1526]/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-raised/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
         <button
           type="button"
@@ -898,11 +898,11 @@ export function CustomerCloudSecuritySection() {
             ) : cloudFindings.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-400">No cloud posture findings reported.</div>
             ) : staleFindings.length === 0 ? (
-              <div className="p-3.5 rounded-xl bg-[#0d1c33]/90 border border-slate-800 text-xs text-slate-300">
+              <div className="p-3.5 rounded-xl bg-overlay/90 border border-slate-800 text-xs text-slate-300">
                 Every open cloud posture finding was reconfirmed within its source&apos;s interval.
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-[#0d1c33]/90 border border-slate-800 space-y-2 text-xs">
+              <div className="p-3.5 rounded-xl bg-overlay/90 border border-slate-800 space-y-2 text-xs">
                 {staleFindings.map((f) => (
                   <div key={f.id}>
                     <div className="text-sm font-bold text-white">{f.title}</div>
@@ -913,7 +913,7 @@ export function CustomerCloudSecuritySection() {
             )}
             <Link
               href="/customer/integrations"
-              className="w-full mt-2 py-2 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-white inline-flex items-center justify-center"
+              className="w-full mt-2 py-2 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-[#ffffff] inline-flex items-center justify-center"
             >
               Manage cloud connectors →
             </Link>
@@ -1011,7 +1011,7 @@ export function CustomerComplianceRiskSection() {
         loadedAt={assurance.loadedAt}
       />
 
-      <div className="rounded-2xl bg-[#0a1526]/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-raised/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
         <button
           type="button"
@@ -1358,7 +1358,7 @@ export function CustomerReportsAnalyticsSection() {
         loadedAt={exportsSrc.loadedAt}
       />
 
-      <div className="rounded-2xl bg-[#0a1526]/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-raised/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
         <button type="button" onClick={() => setExportFormOpen((v) => !v)} className={PRIMARY_BUTTON}>
           Request export
@@ -1372,7 +1372,7 @@ export function CustomerReportsAnalyticsSection() {
         <form
           onSubmit={requestExport}
           aria-label="Request export"
-          className="rounded-2xl bg-[#0b1629] border border-red-500/40 p-4 space-y-3 text-xs"
+          className="rounded-2xl bg-raised border border-red-500/40 p-4 space-y-3 text-xs"
         >
           <label className="flex flex-col gap-1">
             <span className="text-slate-300">Purpose</span>
@@ -1778,7 +1778,7 @@ export function CustomerIntegrationsSection() {
         loadedAt={connectors.loadedAt}
       />
 
-      <div className="rounded-2xl bg-[#0a1526]/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-raised/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
         <button type="button" onClick={() => (addOpen ? setAddOpen(false) : openAddForm())} className={PRIMARY_BUTTON}>
           + Add integration
@@ -1792,7 +1792,7 @@ export function CustomerIntegrationsSection() {
         <form
           onSubmit={handleAddIntegration}
           aria-label="Add integration"
-          className="rounded-2xl bg-[#0b1629] border border-red-500/40 p-4 flex flex-wrap items-end gap-3 text-xs"
+          className="rounded-2xl bg-raised border border-red-500/40 p-4 flex flex-wrap items-end gap-3 text-xs"
         >
           <label className="flex flex-col gap-1 flex-1 min-w-[200px]">
             <span className="text-slate-300">Name</span>
@@ -1849,7 +1849,7 @@ export function CustomerIntegrationsSection() {
           <button
             type="submit"
             disabled={!newName.trim() || !newProvider || busy === "add"}
-            className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white disabled:opacity-50"
+            className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-[#ffffff] disabled:opacity-50"
           >
             {busy === "add" ? "Connecting…" : "Connect"}
           </button>
@@ -1947,14 +1947,14 @@ export function CustomerIntegrationsSection() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search integrations"
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400"
                 />
               </div>
               <select
                 aria-label="Category"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs text-slate-200"
+                className="px-3 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs text-slate-200"
               >
                 <option value="">Category: All</option>
                 {categories.map((c) => (
@@ -1967,7 +1967,7 @@ export function CustomerIntegrationsSection() {
                 aria-label="State"
                 value={stateFilter}
                 onChange={(e) => setStateFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs text-slate-200"
+                className="px-3 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs text-slate-200"
               >
                 <option value="">State: All</option>
                 {statesPresent.map((s) => (
@@ -2028,7 +2028,7 @@ export function CustomerIntegrationsSection() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-7 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl space-y-2.5 text-xs">
+            <div className="lg:col-span-7 rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl space-y-2.5 text-xs">
               <h2 className="text-base font-bold text-white">Issues requiring attention</h2>
               {connectors.loading ? (
                 <div className="text-slate-400">Loading…</div>
@@ -2046,7 +2046,7 @@ export function CustomerIntegrationsSection() {
               )}
             </div>
 
-            <div className="lg:col-span-5 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl space-y-3 text-xs">
+            <div className="lg:col-span-5 rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl space-y-3 text-xs">
               {!selected ? (
                 <>
                   <h2 className="text-base font-bold text-white">Selected integration</h2>
@@ -2229,14 +2229,33 @@ export function CustomerSettingsSection() {
     setNotice(null);
     setActionError(null);
     (async () => {
-      const res = await backend.post<{ invitationId: string; expiresAt: string }>(
+      const res = await backend.post<{
+        invitationId: string;
+        expiresAt: string;
+        emailDeliveryStatus?: string;
+        emailDeliveryError?: string;
+      }>(
         await tenantPath("/invitations"),
         { invitedEmail: inviteEmail.trim(), roleId: inviteRole },
         { confirmed: true },
       );
-      setNotice(
-        `Invitation created and queued for email delivery to ${inviteEmail.trim()} (expires ${fmtDateTime(res?.expiresAt)}).`,
-      );
+      const status = res?.emailDeliveryStatus;
+      if (status === "PROVIDER_ACCEPTED" || status === "DELIVERED") {
+        setNotice(
+          `Invitation sent to ${inviteEmail.trim()} (expires ${fmtDateTime(res?.expiresAt)}).`,
+        );
+      } else if (status === "NOT_CONFIGURED" || status === "FAILED") {
+        setNotice(
+          `Pending invitation created for ${inviteEmail.trim()} (expires ${fmtDateTime(res?.expiresAt)}).`,
+        );
+        setActionError(
+          `Invitation email could not be delivered (${status}${res?.emailDeliveryError ? `: ${res.emailDeliveryError}` : ""}). Share the invite link securely or verify SMTP configuration.`,
+        );
+      } else {
+        setNotice(
+          `Invitation created for ${inviteEmail.trim()} (expires ${fmtDateTime(res?.expiresAt)}). Email delivery status was not reported.`,
+        );
+      }
       setInviteEmail("");
       setInviteRole("");
       invitations.reload();
@@ -2272,7 +2291,7 @@ export function CustomerSettingsSection() {
         </div>
       </div>
 
-      <div className="rounded-2xl bg-[#0a1526]/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-raised/95 border border-slate-800/90 p-2.5 flex flex-wrap items-center justify-between gap-3">
         <Tabs
           tabs={tabs}
           active={activeTab}
@@ -2316,7 +2335,7 @@ export function CustomerSettingsSection() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {show("Workspace") && (
-          <div className="lg:col-span-7 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl space-y-3">
+          <div className="lg:col-span-7 rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl space-y-3">
             <div>
               <h2 className="text-base font-bold text-white">Workspace profile</h2>
               <p className="text-xs text-slate-400">
@@ -2359,7 +2378,7 @@ export function CustomerSettingsSection() {
         )}
 
         {show("Security") && (
-          <div className="lg:col-span-5 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl space-y-3">
+          <div className="lg:col-span-5 rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl space-y-3">
             <div>
               <h2 className="text-base font-bold text-white">Authentication &amp; sessions</h2>
               <p className="text-xs text-slate-400">Identity providers and your own sign-in methods.</p>
@@ -2411,7 +2430,7 @@ export function CustomerSettingsSection() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {show("Members") && (
-          <div className="lg:col-span-7 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl space-y-3 text-xs">
+          <div className="lg:col-span-7 rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl space-y-3 text-xs">
             <h2 className="text-base font-bold text-white">Members &amp; invitations</h2>
             <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -2486,7 +2505,7 @@ export function CustomerSettingsSection() {
         )}
 
         {show("Notifications") && (
-          <div className="lg:col-span-5 rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl space-y-3">
+          <div className="lg:col-span-5 rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl space-y-3">
             <h2 className="text-base font-bold text-white">Notifications &amp; escalation</h2>
             <div className="divide-y divide-slate-800/70 text-xs">
               {notificationPolicies.loading ? (

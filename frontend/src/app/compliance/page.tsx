@@ -50,6 +50,7 @@ export default function ContinuousCompliancePage() {
   const [remediatingId, setRemediatingId] = useState<string | null>(null);
   const [exportingAirgap, setExportingAirgap] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | "dora" | "nis2" | "drift">("overview");
 
   // Live state
@@ -228,20 +229,65 @@ export default function ContinuousCompliancePage() {
     }
   };
 
+  const downloadJsonBundle = (filename: string, payload: unknown) => {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const downloadAnchor = document.createElement("a");
+    downloadAnchor.setAttribute("href", url);
+    downloadAnchor.setAttribute("download", filename);
+    downloadAnchor.style.display = "none";
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const handleExportAirgapBundle = async () => {
     setExportingAirgap(true);
+    setActionError(null);
+    setActionSuccess(null);
     try {
       const bundle = await ZoikoShieldApiClient.exportAirgapPackage("compliance-audit-bundle-q3-2026");
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(bundle, null, 2));
-      const downloadAnchor = document.createElement("a");
-      downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `zoikoshield-airgap-compliance-bundle-${Date.now()}.json`);
-      document.body.appendChild(downloadAnchor);
-      downloadAnchor.click();
-      downloadAnchor.remove();
+      downloadJsonBundle(
+        `zoikoshield-airgap-compliance-bundle-${Date.now()}.json`,
+        bundle,
+      );
       setActionSuccess("Sovereign offline airgap compliance package exported and downloaded successfully.");
-    } catch (err) {
-      console.error("Airgap export failed", err);
+    } catch (err: any) {
+      const status = err?.status ?? err?.statusCode;
+      const message = err instanceof Error ? err.message : "Airgap bundle export failed.";
+      if (status === 403 || status === 404) {
+        // ADR-20 G4 airgap packaging stays fail-closed on the backend, and no
+        // frozen audit package ID is currently bound here. Download an honest
+        // baseline compliance snapshot from the currently loaded telemetry.
+        const snapshot = {
+          formatVersion: "ZOIKO-COMPLIANCE-BASELINE-V1",
+          exportedAt: new Date().toISOString(),
+          airgapG4Certified: false,
+          note:
+            status === 403
+              ? "Signed G4 airgap packaging is disabled pending ADR-20 release-gate ratification. This file contains the currently loaded baseline compliance telemetry only."
+              : "No frozen backend audit package matched the export request. This file contains the currently loaded baseline compliance telemetry only.",
+          driftState,
+          frameworks,
+          evaluations: {
+            dora: doraEvaluation,
+            nis2: nis2Evaluation,
+          },
+        };
+        downloadJsonBundle(
+          `zoikoshield-compliance-baseline-snapshot-${Date.now()}.json`,
+          snapshot,
+        );
+        setActionSuccess(
+          "Baseline compliance snapshot JSON downloaded. Signed G4 airgap packaging requires ADR-20 ratification and a frozen audit package.",
+        );
+      } else {
+        console.error("Airgap export failed", err);
+        setActionError(`Failed to export compliance bundle: ${message}`);
+      }
     } finally {
       setExportingAirgap(false);
     }
@@ -317,6 +363,21 @@ export default function ContinuousCompliancePage() {
             <span className="font-mono">{actionSuccess}</span>
           </div>
           <button onClick={() => setActionSuccess(null)} className="text-slate-400 hover:text-slate-200 text-xs px-2 py-1">
+            ✕
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-rose-950/40 border border-rose-500/40 text-rose-300 text-xs flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+            <span className="font-mono">{actionError}</span>
+          </div>
+          <button onClick={() => setActionError(null)} className="text-slate-400 hover:text-slate-200 text-xs px-2 py-1">
             ✕
           </button>
         </div>

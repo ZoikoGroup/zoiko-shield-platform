@@ -57,10 +57,10 @@ const short = (id: string) => id.slice(0, 8);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : "The request failed.");
 
 const BTN =
-  "px-3 py-1.5 rounded-xl bg-[#0c1829] hover:bg-[#12243d] border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
+  "px-3 py-1.5 rounded-xl bg-raised hover:bg-overlay border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
 const PRIMARY =
-  "px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-white disabled:opacity-50";
-const FIELD = "bg-[#0c1829] border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-200 w-full";
+  "px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-[#ffffff] disabled:opacity-50";
+const FIELD = "bg-raised border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-200 w-full";
 
 /** How a member is shown: their id is all the server returns, so call out the signed-in user. */
 export function memberLabel(m: TenantMember, me: SessionContext | null): string {
@@ -266,7 +266,7 @@ export default function IncidentActions({
                   </p>
                 )}
                 {blockedForReview && (
-                  <p role="note" className="rounded-lg border border-amber-500/40 bg-[#1a1408] p-2 text-amber-200">
+                  <p role="note" className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-amber-200">
                     You’re the only active member, and closing a {label(incident.severity).toLowerCase()}-severity
                     incident needs approval from someone else. Invite a member under Settings → Members, then
                     submit this again. Nothing has been requested yet.
@@ -280,7 +280,7 @@ export default function IncidentActions({
 
       {/* Second-person review */}
       {pending && (
-        <div role="region" aria-label="Review" className="rounded-xl border border-amber-500/40 bg-[#1a1408] p-3 space-y-1.5">
+        <div role="region" aria-label="Review" className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 space-y-1.5">
           <div className="font-semibold text-amber-200">{label(pending.review_type)} requested</div>
           <div className="text-slate-300">{pending.trigger}</div>
           {me && pending.requested_by === me.id ? (
@@ -320,7 +320,7 @@ export default function IncidentActions({
         <div className="font-bold text-white">Notes</div>
         {notes.length === 0 && <p className="text-slate-400">No notes yet.</p>}
         {notes.map((n) => (
-          <div key={n.id} className="rounded-lg bg-[#0d1c33]/90 border border-slate-800 p-2 text-slate-300">
+          <div key={n.id} className="rounded-lg bg-overlay/90 border border-slate-800 p-2 text-slate-300">
             <div className="whitespace-pre-wrap break-words">{n.content}</div>
             <div className="text-slate-500 mt-1">
               {me && n.author_id === me.id ? "You" : `Member ${short(n.author_id)}`} · {new Date(n.created_at).toLocaleString()}

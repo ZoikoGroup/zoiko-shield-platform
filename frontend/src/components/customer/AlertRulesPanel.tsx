@@ -228,14 +228,14 @@ interface PreviewResult {
   samples: Array<{ id: string; activity?: string; resource?: string; actor?: string; outcome?: string; at?: string }>;
 }
 
-const CARD = "rounded-2xl bg-[#0a1628]/95 border border-slate-800/90 p-5 shadow-xl";
+const CARD = "rounded-2xl bg-raised/95 border border-slate-800/90 p-5 shadow-xl";
 const INPUT =
-  "px-3 py-1.5 rounded-xl bg-[#07101e] border border-slate-700 text-xs text-white placeholder:text-slate-500";
-const SELECT = "bg-[#0c1829] border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-200";
+  "px-3 py-1.5 rounded-xl bg-surface border border-slate-700 text-xs text-white placeholder:text-slate-500";
+const SELECT = "bg-raised border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-200";
 const BTN =
-  "px-3.5 py-1.5 rounded-xl bg-[#0c1829] hover:bg-[#12243d] border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-raised hover:bg-overlay border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
 const PRIMARY =
-  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-white disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-[#ffffff] disabled:opacity-50";
 const SEV_CLASS: Record<string, string> = {
   CRITICAL: "bg-red-500/20 text-red-300",
   HIGH: "bg-orange-500/20 text-orange-300",
@@ -348,7 +348,7 @@ function RuleForm({
   };
 
   return (
-    <div className="rounded-xl border border-slate-700/80 bg-[#07101e] p-4 space-y-3 text-xs">
+    <div className="rounded-xl border border-slate-700/80 bg-surface p-4 space-y-3 text-xs">
       {!editing && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-slate-400">Start from:</span>
@@ -437,7 +437,7 @@ function RuleForm({
       )}
 
       {preview && (
-        <div role="status" className="rounded-lg border border-slate-700 bg-[#0c1829] p-3 space-y-1">
+        <div role="status" className="rounded-lg border border-slate-700 bg-raised p-3 space-y-1">
           <div className="text-slate-100 font-semibold">
             {preview.evaluated === 0
               ? "No events have been received yet, so there is nothing to test against."
@@ -530,7 +530,7 @@ function RunOnPastEvents({ rule, onClose }: { rule: AlertRule; onClose: () => vo
   };
 
   return (
-    <div className="w-full rounded-xl border border-slate-700/80 bg-[#07101e] p-3 space-y-3 text-xs">
+    <div className="w-full rounded-xl border border-slate-700/80 bg-surface p-3 space-y-3 text-xs">
       <div className="flex flex-wrap items-center gap-2 text-slate-300">
         Check the last
         <select aria-label="How many past events" value={limit} onChange={(e) => edited(() => setLimit(Number(e.target.value)))} className={SELECT}>
@@ -551,7 +551,7 @@ function RunOnPastEvents({ rule, onClose }: { rule: AlertRule; onClose: () => vo
       </div>
 
       {result && (
-        <div role="status" className="rounded-lg border border-slate-700 bg-[#0c1829] p-3 space-y-1">
+        <div role="status" className="rounded-lg border border-slate-700 bg-raised p-3 space-y-1">
           <div className="text-slate-100 font-semibold">
             {result.evaluated === 0
               ? "No events were found in that range."
@@ -675,7 +675,7 @@ export default function AlertRulesPanel() {
 
       <ul className="space-y-2">
         {(rules ?? []).map((rule) => (
-          <li key={rule.id} className="rounded-xl border border-slate-800 bg-[#0d1c33]/90 p-3 flex flex-wrap items-start justify-between gap-3">
+          <li key={rule.id} className="rounded-xl border border-slate-800 bg-overlay/90 p-3 flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-white">{rule.name}</span>

@@ -29,10 +29,10 @@ const FEATURES = [
 ];
 
 const FOOTER_LINKS = [
-  { label: "Privacy", href: "/trust" },
-  { label: "Terms", href: "/trust" },
-  { label: "Security", href: "/trust" },
-  { label: "Accessibility", href: "/help" },
+  { label: "Privacy", href: "/privacy" },
+  { label: "Terms", href: "/terms" },
+  { label: "Security", href: "/security" },
+  { label: "Accessibility", href: "/accessibility" },
   { label: "Help", href: "/help" },
 ];
 

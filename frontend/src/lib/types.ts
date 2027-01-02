@@ -120,6 +120,8 @@ export interface Invitation {
   status: 'PENDING' | 'ACCEPTED' | 'EXPIRED';
   expiresAt?: string;
   createdAt: string;
+  emailDeliveryStatus?: 'PROVIDER_ACCEPTED' | 'DELIVERED' | 'NOT_CONFIGURED' | 'FAILED';
+  emailDeliveryError?: string;
 }
 
 export interface Connector {

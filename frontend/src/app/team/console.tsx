@@ -39,6 +39,7 @@ export default function TeamPage() {
   const [role, setRole] = useState<"SECURITY_ANALYST" | "AUDITOR" | "TENANT_ADMIN">("SECURITY_ANALYST");
   const [isLoading, setIsLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [acceptingToken, setAcceptingToken] = useState<string | null>(null);
 
   const [passkeys, setPasskeys] = useState<RegisteredPasskey[]>([]);
@@ -113,14 +114,25 @@ export default function TeamPage() {
     e.preventDefault();
     setIsLoading(true);
     setInviteError(null);
+    setInviteNotice(null);
     try {
-      await ZoikoShieldApiClient.inviteAnalyst(
+      const invitedEmail = email.trim();
+      const inv = await ZoikoShieldApiClient.inviteAnalyst(
         state?.tenant?.id || "demo-tenant",
-        email,
+        invitedEmail,
         role
       );
       setIsInviteModalOpen(false);
       setEmail("");
+      if (inv.emailDeliveryStatus === "PROVIDER_ACCEPTED" || inv.emailDeliveryStatus === "DELIVERED") {
+        setInviteNotice(`Invitation sent to ${invitedEmail}.`);
+      } else if (inv.emailDeliveryStatus === "NOT_CONFIGURED" || inv.emailDeliveryStatus === "FAILED") {
+        setInviteError(
+          `Pending invitation created for ${invitedEmail}, but email could not be delivered (${inv.emailDeliveryStatus}${inv.emailDeliveryError ? `: ${inv.emailDeliveryError}` : ""}).`,
+        );
+      } else {
+        setInviteNotice(`Pending invitation created for ${invitedEmail}.`);
+      }
     } catch (err: any) {
       console.error("Invite Error:", err);
       setInviteError(err?.message || "Failed to issue membership invitation.");
@@ -151,6 +163,21 @@ export default function TeamPage() {
 
   return (
     <div className="space-y-6">
+      {inviteNotice && !isInviteModalOpen && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center justify-between gap-3"
+        >
+          <span>{inviteNotice}</span>
+          <button
+            type="button"
+            onClick={() => setInviteNotice(null)}
+            className="text-emerald-200 hover:text-white text-[11px] font-medium underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {inviteError && !isInviteModalOpen && (
         <div
           role="alert"

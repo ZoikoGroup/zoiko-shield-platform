@@ -2,7 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -36,9 +39,13 @@ const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 @Injectable()
 export class AuthorizationService {
+  private readonly logger = new Logger(AuthorizationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
-    @Optional() private readonly mailService?: MailService,
+    @Optional()
+    @Inject(forwardRef(() => MailService))
+    private readonly mailService?: MailService,
   ) {}
 
   async createPermission(
@@ -214,7 +221,16 @@ export class AuthorizationService {
     invitedEmail: string;
     roleId: string;
     invitedById: string;
-  }): Promise<{ invitation: Invitation; token: string }> {
+  }): Promise<{
+    invitation: Invitation;
+    token: string;
+    emailDeliveryStatus:
+      | 'PROVIDER_ACCEPTED'
+      | 'DELIVERED'
+      | 'NOT_CONFIGURED'
+      | 'FAILED';
+    emailDeliveryError?: string;
+  }> {
     const role = await this.prisma.role.findUnique({
       where: { id: data.roleId },
     });
@@ -251,16 +267,46 @@ export class AuthorizationService {
       tenantId: data.tenantId,
       data: { invitationId: invitation.id, roleId: data.roleId },
     });
+    let emailDeliveryStatus:
+      | 'PROVIDER_ACCEPTED'
+      | 'DELIVERED'
+      | 'NOT_CONFIGURED'
+      | 'FAILED' = 'NOT_CONFIGURED';
+    let emailDeliveryError: string | undefined;
+
     if (this.mailService) {
-      await this.mailService.sendMemberInvitation({
-        email: data.invitedEmail,
-        tenantId: data.tenantId,
-        roleName: role.name || role.code,
-        token,
-        expiresAt: invitation.expiresAt,
-      });
+      const tenant = await this.prisma.tenant
+        ?.findUnique?.({
+          where: { id: data.tenantId },
+          select: { name: true },
+        })
+        .catch(() => null);
+      try {
+        const delivery = await this.mailService.sendMemberInvitationWithStatus({
+          email: data.invitedEmail,
+          tenantId: data.tenantId,
+          organizationName: tenant?.name,
+          roleName: role.name || role.code,
+          token,
+          expiresAt: invitation.expiresAt,
+        });
+        emailDeliveryStatus = delivery.deliveryStatus;
+        emailDeliveryError = delivery.deliveryError;
+      } catch (err: any) {
+        emailDeliveryStatus = 'FAILED';
+        emailDeliveryError =
+          err?.message || 'Failed to dispatch invitation email';
+        this.logger.warn(
+          `Invitation ${invitation.id} created but email dispatch failed: ${emailDeliveryError}`,
+        );
+      }
+    } else {
+      emailDeliveryError = 'MailService is not available in AuthorizationModule';
+      this.logger.warn(
+        `Invitation ${invitation.id} created but MailService is unavailable — email was not dispatched.`,
+      );
     }
-    return { invitation, token };
+    return { invitation, token, emailDeliveryStatus, emailDeliveryError };
   }
 
   async acceptInvitation(

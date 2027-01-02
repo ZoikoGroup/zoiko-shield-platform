@@ -132,7 +132,7 @@ export class AuthorizationController {
         'A valid roleId or recognized assignedRole must be provided',
       );
     }
-    const { invitation, token } =
+    const { invitation, token, emailDeliveryStatus, emailDeliveryError } =
       await this.authorizationService.createInvitation({
         tenantId,
         invitedEmail: dto.invitedEmail,
@@ -142,10 +142,14 @@ export class AuthorizationController {
     const response: {
       invitationId: string;
       expiresAt: Date;
+      emailDeliveryStatus: string;
+      emailDeliveryError?: string;
       token?: string;
     } = {
       invitationId: invitation.id,
       expiresAt: invitation.expiresAt,
+      emailDeliveryStatus,
+      ...(emailDeliveryError ? { emailDeliveryError } : {}),
     };
     if (process.env.NODE_ENV !== 'production') {
       response.token = token;

@@ -50,9 +50,9 @@ interface IssuedSecret {
 }
 
 const BUTTON =
-  "px-3.5 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-raised border border-slate-700/80 text-xs font-semibold text-slate-100 disabled:opacity-50";
 const PRIMARY =
-  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-white disabled:opacity-50";
+  "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#b91c1c] text-xs font-semibold text-[#ffffff] disabled:opacity-50";
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : "");
 
@@ -74,7 +74,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
         aria-label={label}
         value={value}
         onFocus={(e) => e.currentTarget.select()}
-        className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-[#0c1829] border border-slate-700 text-xs text-white font-mono"
+        className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-raised border border-slate-700 text-xs text-white font-mono"
       />
       <button type="button" onClick={copy} className={BUTTON}>
         {copied ? "Copied" : "Copy"}
@@ -142,7 +142,7 @@ function SecretSection({ connectorId }: { connectorId: string }) {
       <div className="text-slate-400">Signing secret</div>
 
       {shown && (
-        <div role="alert" className="rounded-xl border border-amber-500/50 bg-[#1a1408] p-3 space-y-2">
+        <div role="alert" className="rounded-xl border border-amber-500/50 bg-amber-950/30 p-3 space-y-2">
           <div className="font-semibold text-amber-200">Copy this secret now. It will not be shown again.</div>
           <CopyField label="Signing secret" value={shown.secret} />
           {shown.previousValidUntil && new Date(shown.previousValidUntil) > new Date() && (
@@ -195,7 +195,7 @@ function SecretSection({ connectorId }: { connectorId: string }) {
       )}
 
       {confirming && (
-        <div className="rounded-xl border border-slate-700/80 bg-[#0c1829] p-3 space-y-2">
+        <div className="rounded-xl border border-slate-700/80 bg-raised p-3 space-y-2">
           <p className="text-slate-200">
             Rotating creates a new secret. Every sender must be updated to use it.
           </p>
@@ -240,7 +240,7 @@ export default function WebhookUrlCard({ connectorId }: { connectorId: string })
   );
 
   return (
-    <div className="rounded-xl border border-slate-700/80 bg-[#07101e] p-3 space-y-3">
+    <div className="rounded-xl border border-slate-700/80 bg-surface p-3 space-y-3">
       {url ? (
         <div className="space-y-2">
           <div className="text-slate-400">Webhook URL</div>

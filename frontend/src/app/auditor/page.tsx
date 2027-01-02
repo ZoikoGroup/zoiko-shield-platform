@@ -47,6 +47,9 @@ export default function AuditorWorkspacePage() {
   // OT & Airgap State
   const [otRules, setOtRules] = useState<any>(null);
   const [attestationPosture, setAttestationPosture] = useState<any>(null);
+  const [airgapNotice, setAirgapNotice] = useState<string | null>(null);
+  const [airgapError, setAirgapError] = useState<string | null>(null);
+  const [isExportingAirgap, setIsExportingAirgap] = useState<boolean>(false);
 
   useEffect(() => {
     loadWorkspace();
@@ -601,20 +604,46 @@ export default function AuditorWorkspacePage() {
             </div>
             <Button
               variant="primary"
+              disabled={isExportingAirgap}
               onClick={async () => {
+                setIsExportingAirgap(true);
+                setAirgapNotice(null);
+                setAirgapError(null);
                 try {
                   const bundle = await api.exportAirgapPackage(selectedPackageId);
                   downloadJsonFile(bundle, `zoikoshield-airgap-bundle-${selectedPackageId}.json`);
+                  setAirgapNotice(`Airgap bundle for ${selectedPackageId} downloaded.`);
                 } catch (err: any) {
-                  console.error("Airgap export failed:", err);
+                  const status = err?.status ?? err?.statusCode;
+                  const message = err instanceof Error ? err.message : "Airgap export failed.";
+                  if (status === 403 || status === 404) {
+                    setAirgapError(
+                      `Signed G4 airgap bundle export is unavailable (${status}): ${message}`,
+                    );
+                  } else {
+                    console.error("Airgap export failed:", err);
+                    setAirgapError(`Failed to export airgap bundle: ${message}`);
+                  }
+                } finally {
+                  setIsExportingAirgap(false);
                 }
               }}
-              className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 rounded-lg text-xs font-semibold text-white transition-all flex items-center gap-2 border border-cyan-400/30 shadow-md shadow-cyan-950/40"
+              className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 rounded-lg text-xs font-semibold text-[#ffffff] transition-all flex items-center gap-2 border border-cyan-400/30 shadow-md shadow-cyan-950/40"
             >
               <Download className="w-4 h-4" />
-              Export Airgap Bundle
+              {isExportingAirgap ? "Exporting..." : "Export Airgap Bundle"}
             </Button>
           </div>
+          {airgapNotice && (
+            <div role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-300">
+              {airgapNotice}
+            </div>
+          )}
+          {airgapError && (
+            <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-4 py-2.5 text-xs text-rose-300">
+              {airgapError}
+            </div>
+          )}
         </Card>
       )}
     </div>

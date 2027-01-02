@@ -47,6 +47,10 @@ const PUBLIC_PREFIXES = [
   "/assistant",
   "/trust",
   "/help",
+  "/privacy",
+  "/terms",
+  "/security",
+  "/accessibility",
   "/pricing/success",
   "/pricing/cancelled",
   "/pricing/cancel",
@@ -157,7 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // 4A. Separated Customer Workspace Shell (Lennox Sir's Executive Security Overview):
   if (isCustomerDashboardRoute) {
     return (
-      <div className="flex flex-1 h-screen overflow-hidden bg-[#060f1d] text-slate-100 antialiased customer-app-shell">
+      <div className="flex flex-1 h-screen overflow-hidden bg-canvas text-slate-100 antialiased customer-app-shell">
         <CustomerSidebar />
         <div className="flex flex-col flex-1 min-w-0 h-screen overflow-hidden">
           <CustomerTopHeader />
